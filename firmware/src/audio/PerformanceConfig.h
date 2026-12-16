@@ -7,8 +7,9 @@ namespace PerformanceConfig {
 constexpr float kClassicPitchHz[] = {330.0f, 680.0f, 1000.0f};
 constexpr float kClassicRateHz[] = {0.70f, 3.00f, 6.50f};
 // The SIREN and MANUAL shapes follow one capacitor-like level in 0..1, linear in Hz:
-// frequency = pitch * (floor + (1 - floor) * level).
-constexpr float kSirenFloorRatio = 0.12f;
+// frequency = pitch * (floor + (1 - floor) * level), floor = 2^-RANGE.
+// The factory RANGE, log2(1 / 0.12), keeps the former fixed floor of 0.12.
+constexpr float kSirenRangeOctaves = 3.0588937f;
 // Automatic: charge for most of the cycle, then a short discharge.
 constexpr float kSirenChargePhase = 0.82f;
 constexpr float kSirenChargeTauCycles = 0.40f;
@@ -19,8 +20,9 @@ constexpr float kSirenRestartLevel = 0.15f;
 constexpr float kSirenManualAttackMs = 120.0f;
 constexpr float kSirenManualDecayMs = 3500.0f;
 constexpr float kSirenManualTriggerLevel = 0.85f;
-// Two-tone with the SIREN shape: the low note as a fraction of the selected pitch.
-constexpr float kClassicSquareLowRatio = 0.62f;
+// Two-tone with the SIREN shape: the low note, INTERVAL semitones below the
+// selected pitch. The factory INTERVAL keeps the former fixed ratio of 0.62.
+constexpr float kTwoToneIntervalSemitones = 8.2759186f;
 constexpr float kSelectorHysteresis = 0.015f;
 inline int selectorZone(float position, int current, int zones) {
     while (current < zones - 1 &&
@@ -84,7 +86,15 @@ constexpr float kLickshotHitLengthMs = 260.0f;
 constexpr float kLickshotHitPunchOctaves = 2.1f;
 constexpr float kLickshotHitPitchMs = 39.0f;
 constexpr float kSonarOutputGain = 0.82f;
+// Factory LENGTH of each Sonar ping.
 constexpr float kSonarPulseDecayMs = 80.0f;
+// Ranges of the P3 character: the factory value sits at the centre of the
+// travel, except PING SWEEP, flat at the centre and +2 octaves fully left.
+constexpr float kSirenRangeMaxOctaves = 2.0f * kSirenRangeOctaves;
+constexpr float kTwoToneIntervalMaxSemitones = 2.0f * kTwoToneIntervalSemitones;
+constexpr float kLickshotPunchMaxOctaves = 2.0f * kLickshotHitPunchOctaves;
+constexpr float kSonarPulseMinMs = 20.0f;
+constexpr float kSonarPulseMaxMs = 320.0f;  // Logarithmic: 80 ms at the centre.
 
 constexpr float kExtendedDecayMs = 120.0f;
 

@@ -78,17 +78,23 @@ Configurable-panel commands (additive in firmware 0.9.0):
 
 ```text
 POT <1..6> <0..1>
-PANEL POT <1..6> TARGET NONE|PITCH|RATE|LFO_DEPTH|ECHO_LEVEL|ECHO_TIME|ECHO_FEEDBACK|ECHO_FILTER|DECAY|SWEEP_AMOUNT|SWEEP_TIME
+PANEL POT <1..6> TARGET NONE|PITCH|RATE|LFO_DEPTH|ECHO_LEVEL|ECHO_TIME|ECHO_FEEDBACK|ECHO_FILTER|DECAY|SWEEP_AMOUNT|SWEEP_TIME|CHARACTER|RANGE|INTERVAL|PUNCH|LENGTH|SWEEP
 PANEL POT <1..6> MODE CONTINUOUS|ZONES
 PANEL POT <1..6> RANGE <minimum> <maximum>
 PANEL POT <1..6> ZONES <low> <middle> <high>
 PANEL BUTTON <1..4> ACTION NONE|TRIGGER|PLAY_SOUND|HOLD|MOD_UP|MOD_DOWN|ECHO_CUT|ECHO_LOOP|ECHO_SPIN|TAP_TEMPO
 PANEL BUTTON <1..4> SOUND SIREN|TWO_TONE|LICKSHOT|PING|GUNSHOT|TEST_TONE <variant-index> <latch:0|1>
 PANEL SAVE|RECALL <1..4>
-PANEL PATCH <1..4> <22 values>
+PANEL PATCH <1..4> <25 values>
 PANEL RESET_DEFAULTS
 PANEL BEGIN|COMMIT|CANCEL
 ```
+
+`CHARACTER` follows the active voice (RANGE, INTERVAL, PUNCH, LENGTH, the
+Ping SWEEP or LFO_DEPTH, see [controls](controls.md)); the other five act only
+on their own voice. The 25 patch values are those of `soundPatchValue` in
+`PanelSettings.h`: values 22-24 are RANGE (octaves), INTERVAL (semitones) and
+the Sonar LENGTH (ms).
 
 The sound family token `SIREN` and the LFO shape token `SIREN` are also
 accepted as `CLASSIC`. Variant counts are SIREN 5, TWO_TONE 3, LICKSHOT 6,
@@ -210,7 +216,7 @@ Every packet begins with this packed, 10-byte little-endian header:
 A STATUS payload is UTF-8 JSON. `HELLO` currently returns:
 
 ```json
-{"name":"DubSiren","protocol":2,"sampleRate":48000,"blockSamples":480,"firmware":"0.9.0","i2sReady":true,"panel":{"revision":1,"settings":{"schema":7,"revision":1,"pots":[{"target":"PITCH","mode":"ZONES","min":80.00000,"max":1600.00000,"zones":[330.00000,680.00000,1000.00000]}],"buttons":[{"action":"TRIGGER","sound":"SIREN","variant":0,"latch":false}],"patches":[]},"persistenceStatus":"","display":{"width":320,"height":172,"mode":"HOME","menuIndex":0,"editing":false,"title":"PERFORMANCE","rows":[{"key":"SOUND","label":"SOUND","value":""}],"buttons":["TRIGGER","HOLD","MOD UP","ECHO CUT"],"padSelected":false,"voice":"SIREN","pitch":"MID","pitchMode":"ZONES","rate":"MID","rateMode":"ZONES","tuneHz":680.0000,"rateHz":3.0000}}}
+{"name":"DubSiren","protocol":2,"sampleRate":48000,"blockSamples":480,"firmware":"0.9.0","i2sReady":true,"panel":{"revision":1,"settings":{"schema":8,"revision":1,"pots":[{"target":"PITCH","mode":"ZONES","min":80.00000,"max":1600.00000,"zones":[330.00000,680.00000,1000.00000]}],"buttons":[{"action":"TRIGGER","sound":"SIREN","variant":0,"latch":false}],"patches":[]},"persistenceStatus":"","display":{"width":320,"height":172,"mode":"HOME","menuIndex":0,"editing":false,"title":"PERFORMANCE","rows":[{"key":"SOUND","label":"SOUND","value":""}],"buttons":["TRIGGER","HOLD","MOD UP","ECHO CUT"],"padSelected":false,"voice":"SIREN","pitch":"MID","pitchMode":"ZONES","rate":"MID","rateMode":"ZONES","tuneHz":680.0000,"rateHz":3.0000}}}
 ```
 
 `COMMAND_RESULT` has a 2–512 byte payload: byte 0 is `1` (accepted) or `0`
@@ -243,7 +249,7 @@ or menu state changes, at most every 200 ms, and at least once per second after
 HELLO while USB has space available; accepted commands no longer trigger an
 immediate STATUS. Failed periodic sends are retried no faster than every 200 ms.
 
-In firmware 0.9.0, `panel.settings` contains the complete schema-6 persistent
+In firmware 0.9.0, `panel.settings` contains the complete schema-8 persistent
 panel configuration and its revision: `pots`, `buttons` and `patches` at top
 level. A configuration stored by another schema
 is discarded at load and the factory settings apply. `panel.display.rows` contains ordered

@@ -41,7 +41,7 @@ public:
     void formatTempoStatus(char *buffer, unsigned size) const;
     void formatTempoJson(char *buffer, unsigned size) const;
     void setEncoderPressed(bool pressed, bool cancelClick = false);
-    void rotateEncoder(int direction);
+    void rotateEncoder(int direction, uint32_t nowUs = micros());
     void resetMomentaries();
 
     bool selectPad(unsigned padNumber);
@@ -156,13 +156,14 @@ private:
     void applyVoice(ControlState &state, PanelSound sound, unsigned variant);
     void stepVoice(ControlState &state, int direction);
     PotConfig effectivePot(const PotConfig &config, const ControlState &state) const;
-    void reapplyRatePots(ControlState &state);
+    // Count: every pot of the voice (not the echo); otherwise that target only.
+    void reapplyPots(ControlState &state, PotTarget only = PotTarget::Count);
     void syncZoneValues(ControlState &state) const;
     void updateGate(ControlState &state);
     int latestPressedSoundButton() const;
     bool isRelevantButton(unsigned index) const;
     bool anyRelevantButtonDown() const;
-    bool pitchAvailable(const ControlState &state) const;
+    bool leverAvailable(const ControlState &state) const;
     void setLock(bool on, int button);
     int latestPressedRelevantButton() const;
     void openMenu();
@@ -218,6 +219,9 @@ private:
     int lockedButton_ = -1;
     // Lever of a held key turned with the encoder: -1 down, 0 centre, +1 up.
     int8_t leverPosition_ = 0;
+    // Last detent of a lever turn, still going on while detents keep coming.
+    uint32_t lastLeverUs_ = 0;
+    bool leverTurning_ = false;
     bool soundLatchArmed_ = false;
     RemoteGates remoteGates_;
     // Per pot: false until its first reading since power-on.

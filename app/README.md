@@ -121,7 +121,8 @@ la funzione di ogni comando si legge sul display.
 | Doppio tocco sul display | scala reale o ingrandito; ingrandito in automatico se il pannello è disegnato sotto 1,2 volte la grandezza reale |
 
 Il multitouch permette le combinazioni dell'hardware: tasto tenuto più
-rotazione dell'encoder (leva su/giù), push più tasto, più tasti insieme, più
+rotazione dell'encoder (leva del RATE), push più rotazione (filtro
+dell'eco: un dito al centro, uno sulla ghiera), push più tasto, più tasti insieme, più
 pot insieme (un dito ciascuno). Con il mouse, che è un solo puntatore, gli
 stessi comandi rispondono anche a:
 

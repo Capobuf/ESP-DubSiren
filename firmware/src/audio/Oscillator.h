@@ -2,6 +2,7 @@
 
 #include "AnalogDsp.h"
 #include "Envelope.h"
+#include "PerformanceConfig.h"
 #include "control/ControlState.h"
 
 class Oscillator {
@@ -14,6 +15,7 @@ public:
                          float envelopeLevel, bool lfoGate, float sampleRate);
     float nextSyndrum(SyndrumWave wave, float frequencyHz, float sampleRate);
     void resetSonarPulse();
+    void setSonarPulseMs(float ms) { sonarPulseMs_ = ms; }
 
 private:
     float renderVoice(SirenMode mode, float frequencyHz, float modulation,
@@ -47,6 +49,7 @@ private:
     Envelope sonarGate_;
     OneShotEnvelope sonarPing_;
     bool previousSonarGate_ = false;
+    float sonarPulseMs_ = PerformanceConfig::kSonarPulseDecayMs;
     float phase_;
     float syndrumTriangle_;
     VoiceState voices_[static_cast<int>(SirenMode::Count)];

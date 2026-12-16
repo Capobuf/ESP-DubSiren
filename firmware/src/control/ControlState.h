@@ -62,6 +62,11 @@ struct SoundState {
     float sweepMs = 650.0f;
     SyndrumWave syndrumWave = SyndrumWave::Sine;
     float syndrumSweepOctaves = 2.0f;
+    // The P3 characters without an older field: SIREN RANGE, TWO TONE
+    // INTERVAL, SONAR LENGTH.
+    float sirenRangeOctaves = PerformanceConfig::kSirenRangeOctaves;
+    float twoToneIntervalSemitones = PerformanceConfig::kTwoToneIntervalSemitones;
+    float sonarPulseMs = PerformanceConfig::kSonarPulseDecayMs;
     uint8_t modulationEnabled = 1;
     uint8_t retrigger = 0;
 };
@@ -86,6 +91,8 @@ struct ControlState : SoundState {
     bool hold = false;
     bool modUp = false;
     bool modDown = false;
+    // Pad held + encoder: x1/2, x1 or x2 on the cadence, free or synced, while held.
+    float rateScale = 1.0f;
     float delayMs = 360.0f;
     float feedback = 0.62f;
     float echoLevel = 0.45f;
@@ -139,6 +146,8 @@ inline bool tempoLfoActive(const ControlState &state) {
     if (state.mode == SirenMode::Lickshot && state.lickshotArticulation != LickshotArticulation::Legacy)
         return state.lickshotArticulation == LickshotArticulation::Roll ||
                state.lickshotArticulation == LickshotArticulation::ShotRoll;
+    // Sonar pings at Rate also with pitch modulation off, and is never manual.
+    if (state.mode == SirenMode::Sonar) return true;
     return state.modulationEnabled && state.lfoShape != LfoShape::Manual;
 }
 

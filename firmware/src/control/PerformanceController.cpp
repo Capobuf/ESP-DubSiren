@@ -56,11 +56,35 @@ const char *potTargetHelp(PotTarget target) {
     static const char *help[] = {"NON FA NULLA", "NOTA: DA GRAVE AD ACUTO",
         "QUANTO VELOCE VA SU E GIU", "AMPIEZZA DEL SU E GIU", "VOLUME DELL'ECO",
         "RITARDO TRA LE RIPETIZIONI", "QUANTE VOLTE SI RIPETE", "SX ECO CUPA, DX ECO SOTTILE",
-        "QUANTO DURA LA CODA", "QUANTO SALE ALL'ATTACCO", "DURATA DELLA SALITA"};
+        "QUANTO DURA LA CODA", "QUANTO SALE ALL'ATTACCO", "DURATA DELLA SALITA",
+        "CARATTERE DELLA VOCE", "QUANTO SCENDE LA SIRENA", "DISTANZA TRA LE DUE NOTE",
+        "SALTO DI PITCH DEL COLPO", "DURATA DI OGNI IMPULSO", "SX SCENDE, DX SALE"};
     static_assert(sizeof(help) / sizeof(help[0]) == static_cast<unsigned>(PotTarget::Count), "help");
     const unsigned index = static_cast<unsigned>(target);
     return index < static_cast<unsigned>(PotTarget::Count) ? help[index] : nullptr;
 }
+
+// What the P3 character shapes on each voice (#72, configuration A); with
+// other LFO shapes the depth, NONE where nothing fits.
+PotTarget characterTarget(const ControlState &state) {
+    switch (state.mode) {
+        case SirenMode::Syndrum: return PotTarget::DrumSweep;
+        case SirenMode::Sonar: return PotTarget::Length;
+        case SirenMode::Gunshot:
+        case SirenMode::TestTone: return PotTarget::None;
+        case SirenMode::Lickshot:
+            if (state.lickshotArticulation == LickshotArticulation::Horn) return PotTarget::None;
+            if (state.lickshotArticulation != LickshotArticulation::Legacy) return PotTarget::Punch;
+            break;
+        default: break;
+    }
+    if (!sirenShape(effectiveLfoShape(state))) return PotTarget::LfoDepth;
+    return state.mode == SirenMode::Square ? PotTarget::Interval : PotTarget::Range;
+}
+
+// Encoder detents closer than this to the last lever detent still belong to
+// that turn: after the pad is let go they do not step the voice.
+constexpr uint32_t kLeverSettleUs = 400000;
 
 const char *buttonActionHelp(ButtonAction action) {
     static const char *help[] = {"NON FA NULLA", "SUONA FINCHE LO TIENI",
@@ -169,6 +193,8 @@ bool PerformanceController::setTempoSync(bool echo, bool sync) {
     }
     enabled = sync;
     updateTempoTiming(state.tempo);
+    // The Time or Rate knob now picks a division, or a free value, from where it is.
+    reapplyPots(state, echo ? PotTarget::EchoTime : PotTarget::Rate);
     controls_.set(state);
     overlayTitle_[0] = overlayValue_[0] = '\0';
     changed();
@@ -250,6 +276,9 @@ void PerformanceController::applyVoice(ControlState &state, PanelSound sound,
                                        unsigned variant) {
     // Sustained voices use the short gate; one-shots keep their own tail.
     state.decayMs = 0.0f;
+    state.sirenRangeOctaves = PerformanceConfig::kSirenRangeOctaves;
+    state.twoToneIntervalSemitones = PerformanceConfig::kTwoToneIntervalSemitones;
+    state.sonarPulseMs = PerformanceConfig::kSonarPulseDecayMs;
     switch (sound) {
         case PanelSound::Classic:
             state.mode = variant == 0 ? SirenMode::Sine1
@@ -309,13 +338,15 @@ void PerformanceController::stepVoice(ControlState &state, int direction) {
     voiceIndex_ = static_cast<uint8_t>(wrappedStep(voiceIndex_, direction, kVoiceCount));
     applyVoice(state, kVoices[voiceIndex_].sound, kVoices[voiceIndex_].variant);
     triggerVoiceApplied_ = true;
-    reapplyRatePots(state);
+    reapplyPots(state);
 }
 
 // The one-shots (Ping, Gunshot) have no LFO: there a Rate pot sets the Decay,
-// the length of the hit, instead of doing nothing.
+// the length of the hit, instead of doing nothing. CHARACTER becomes the
+// parameter of the voice.
 PotConfig PerformanceController::effectivePot(const PotConfig &config,
                                               const ControlState &state) const {
+    if (config.target == PotTarget::Character) return continuousPot(characterTarget(state));
     const bool oneShot = state.mode == SirenMode::Syndrum || state.mode == SirenMode::Gunshot;
     if (config.target != PotTarget::Rate || !oneShot) return config;
     // Never shorter than the one-shot default, wherever the Rate pot was left.
@@ -329,12 +360,17 @@ PotConfig PerformanceController::potConfig(unsigned potNumber) const {
     return effectivePot(settings_.pots[potNumber - 1], controls_.snapshot());
 }
 
-// After a change of sound a Rate pot may have changed function: the knob
-// still owns its value, so its position is applied to the new one.
-void PerformanceController::reapplyRatePots(ControlState &state) {
-    for (unsigned index = 0; index < 6; ++index)
-        if (potReported_[index] && settings_.pots[index].target == PotTarget::Rate)
-            applyPotValue(state, effectivePot(settings_.pots[index], state), potPosition_[index]);
+// The physical position prevails (#72): after a new voice or patch, or a
+// change of tempo sync, the last reading of each knob applies again, before
+// the next hit. The echo knobs are global and stay out of a change of voice.
+void PerformanceController::reapplyPots(ControlState &state, PotTarget only) {
+    for (unsigned index = 0; index < 6; ++index) {
+        const PotConfig config = effectivePot(settings_.pots[index], state);
+        const bool echo = config.target >= PotTarget::EchoLevel &&
+                          config.target <= PotTarget::EchoFilter;
+        if (potReported_[index] && (only == PotTarget::Count ? !echo : config.target == only))
+            applyPotValue(state, config, potPosition_[index]);
+    }
 }
 
 const char *PerformanceController::voiceName() const {
@@ -389,11 +425,14 @@ void PerformanceController::applySound(ControlState &state, unsigned index,
         state.lickshotLengthMs = previous.lickshotLengthMs;
         state.lickshotPunchOctaves = previous.lickshotPunchOctaves;
         state.lickshotPitchMs = previous.lickshotPitchMs;
+        state.sirenRangeOctaves = previous.sirenRangeOctaves;
+        state.twoToneIntervalSemitones = previous.twoToneIntervalSemitones;
+        state.sonarPulseMs = previous.sonarPulseMs;
     }
     if (restore) static_cast<SoundState &>(state) = patch.state;
-    // A saved patch keeps its own values; any other new sound takes the pot's.
-    else if (!samePad || appliedSound_ != config.sound || appliedVariant_ != variant)
-        reapplyRatePots(state);
+    // A saved patch keeps the values no knob governs; the knobs prevail.
+    if (restore || !samePad || appliedSound_ != config.sound || appliedVariant_ != variant)
+        reapplyPots(state);
     appliedSound_ = config.sound;
     appliedVariant_ = variant;
     if (activate) recordActivation(state);
@@ -437,6 +476,7 @@ bool PerformanceController::recallPad(unsigned padNumber) {
     if (button.action != ButtonAction::PlaySound) return false;
     button.sound = patch.sound; button.variant = patch.variant;
     static_cast<SoundState &>(state) = patch.state;
+    reapplyPots(state);
     currentPad_ = selectedPad_ = padNumber - 1;
     appliedSound_ = patch.sound; appliedVariant_ = patch.variant;
     controls_.set(state); changed(); return true;
@@ -489,8 +529,8 @@ float PerformanceController::potValueNormalized(unsigned potNumber) const {
         effectivePot(settings_.pots[potNumber - 1], state), state), 0.0f, 1.0f);
 }
 
-// The lever bends tonal voices only: the one-shots have no bend.
-bool PerformanceController::pitchAvailable(const ControlState &state) const {
+// The lever needs a cadence: the one-shots (PING, GUNSHOT) have none.
+bool PerformanceController::leverAvailable(const ControlState &state) const {
     return state.mode != SirenMode::Gunshot && state.mode != SirenMode::Syndrum;
 }
 
@@ -537,8 +577,11 @@ void PerformanceController::updateGate(ControlState &state) {
             default: break;
         }
     }
-    modUp |= leverPosition_ > 0;
-    modDown |= leverPosition_ < 0;
+    // The lever moves MANUAL's sweep; with any other shape it scales the cadence.
+    const bool manual = effectiveLfoShape(state) == LfoShape::Manual;
+    modUp |= manual && leverPosition_ > 0;
+    modDown |= manual && leverPosition_ < 0;
+    state.rateScale = manual || leverPosition_ == 0 ? 1.0f : leverPosition_ > 0 ? 2.0f : 0.5f;
     state.trigger = trigger || remoteGates_.trigger;
     state.modUp = modUp || remoteGates_.modUp;
     state.modDown = modDown || remoteGates_.modDown;
@@ -619,7 +662,7 @@ bool PerformanceController::setPad(unsigned padNumber, bool pressed) {
             if (!triggerVoiceApplied_) {
                 applyVoice(state, kVoices[voiceIndex_].sound, kVoices[voiceIndex_].variant);
                 triggerVoiceApplied_ = true;
-                reapplyRatePots(state);
+                reapplyPots(state);
             }
             selectedPad_ = index;
             recordActivation(state);
@@ -734,6 +777,13 @@ void PerformanceController::applyPotValue(ControlState &state,
         case PotTarget::Decay: state.decayMs = value; break;
         case PotTarget::SweepAmount: state.sweepAmount = value; break;
         case PotTarget::SweepTime: state.sweepMs = value; break;
+        case PotTarget::Range: state.sirenRangeOctaves = value; break;
+        case PotTarget::Interval: state.twoToneIntervalSemitones = value; break;
+        case PotTarget::Punch: state.lickshotPunchOctaves = value; break;
+        case PotTarget::Length: state.sonarPulseMs = value; break;
+        // Turned left the hit falls from above: a positive drum sweep.
+        case PotTarget::DrumSweep: state.syndrumSweepOctaves = -value; break;
+        case PotTarget::Character:  // Resolved by effectivePot.
         case PotTarget::Count: break;
     }
 }
@@ -765,6 +815,11 @@ float PerformanceController::currentTargetNormalized(
         case PotTarget::Decay: value = state.decayMs; break;
         case PotTarget::SweepAmount: value = state.sweepAmount; break;
         case PotTarget::SweepTime: value = state.sweepMs; break;
+        case PotTarget::Range: value = state.sirenRangeOctaves; break;
+        case PotTarget::Interval: value = state.twoToneIntervalSemitones; break;
+        case PotTarget::Punch: value = state.lickshotPunchOctaves; break;
+        case PotTarget::Length: value = state.sonarPulseMs; break;
+        case PotTarget::DrumSweep: value = -state.syndrumSweepOctaves; break;
         default: return 0.0f;
     }
     const TargetDescriptor &descriptor = *targetDescriptor(config.target);
@@ -799,9 +854,13 @@ bool PerformanceController::setPot(unsigned potNumber, float position) {
         snprintf(overlayValue_, sizeof(overlayValue_), "%.2f Hz", state.lfoRateHz);
     const bool transient = state.mode == SirenMode::Syndrum ||
                            state.mode == SirenMode::Gunshot;
-    const bool inactive = transient && (config.target == PotTarget::LfoDepth ||
-                                        config.target == PotTarget::SweepAmount ||
-                                        config.target == PotTarget::SweepTime);
+    // A character pot assigned by itself acts on its own voice only.
+    const bool character = config.target >= PotTarget::Range &&
+                           config.target <= PotTarget::DrumSweep;
+    const bool inactive = (transient && (config.target == PotTarget::LfoDepth ||
+                                         config.target == PotTarget::SweepAmount ||
+                                         config.target == PotTarget::SweepTime)) ||
+                          (character && config.target != characterTarget(state));
     if (inactive) snprintf(overlayValue_, sizeof(overlayValue_), "STORED - N/A");
     controls_.set(state);
     // The power-on scan is not a gesture: no overlay for it.
@@ -859,32 +918,55 @@ void PerformanceController::setEncoderPressed(bool pressed, bool cancelClick) {
     changed();
 }
 
-void PerformanceController::rotateEncoder(int direction) {
+void PerformanceController::rotateEncoder(int direction, uint32_t nowUs) {
     if (direction == 0) return;
     if (displayMode_ == DisplayMode::Home) {
         ControlState state = controls_.snapshot();
         if (anyRelevantButtonDown()) {
             // A three-position lever, DOWN / CENTRE / UP, one detent per step:
-            // Mod Up / Mod Down in MANUAL, a one-octave bend with other shapes.
+            // Mod Down / Mod Up in MANUAL, x1/2 / x2 on the cadence with other
+            // shapes (in SYNC half or double the division). Never BPM, voice,
+            // patch or the Rate itself: it springs back when the pads are let go.
             modifierUsed_ = true;
-            snprintf(overlayTitle_, sizeof(overlayTitle_), "LEVA");
+            leverTurning_ = true;
+            lastLeverUs_ = nowUs;
+            const bool manual = effectiveLfoShape(state) == LfoShape::Manual;
+            snprintf(overlayTitle_, sizeof(overlayTitle_), manual ? "LEVA" : "RATE");
             overlayPot_ = 0;
-            if (!pitchAvailable(state)) {
+            if (!leverAvailable(state)) {
                 snprintf(overlayValue_, sizeof(overlayValue_), "N/A");
             } else {
                 leverPosition_ = static_cast<int8_t>(clampFloat(
                     static_cast<float>(leverPosition_ + (direction < 0 ? -1 : 1)), -1.0f, 1.0f));
-                const bool manual = effectiveLfoShape(state) == LfoShape::Manual;
                 snprintf(overlayValue_, sizeof(overlayValue_), "%s",
-                    leverPosition_ == 0 ? "CENTRO"
-                    : manual ? (leverPosition_ > 0 ? "MOD UP" : "MOD DOWN")
-                             : (leverPosition_ > 0 ? "+1 OTTAVA" : "-1 OTTAVA"));
+                    manual ? (leverPosition_ == 0 ? "CENTRO" : leverPosition_ > 0 ? "MOD UP" : "MOD DOWN")
+                           : (leverPosition_ == 0 ? "x1" : leverPosition_ > 0 ? "x2" : "x1/2"));
                 updateGate(state);
                 controls_.set(state);
             }
             changed();
             return;
         }
+        if (encoderPressed_) {
+            // Pushed and turned without a pad: the echo filter, LP to the left,
+            // FLAT, HP to the right. The click is spent: no menu on release.
+            modifierUsed_ = true;
+            const float step = direction < 0 ? -1.0f : 1.0f;
+            applyEchoFilter(state, clampFloat(
+                roundf(state.echoFilterPosition * 10.0f + step) / 10.0f, -1.0f, 1.0f));
+            snprintf(overlayTitle_, sizeof(overlayTitle_), "%s", potTargetName(PotTarget::EchoFilter));
+            formatTargetValue(PotTarget::EchoFilter, state, overlayValue_, sizeof(overlayValue_));
+            overlayPot_ = 0;
+            controls_.set(state);
+            changed();
+            return;
+        }
+        // Detents still coming from a lever turn after the pad was let go.
+        if (leverTurning_ && nowUs - lastLeverUs_ < kLeverSettleUs) {
+            lastLeverUs_ = nowUs;
+            return;
+        }
+        leverTurning_ = false;
         overlayTitle_[0] = '\0';
         overlayValue_[0] = '\0';
         // Free rotation steps the sound of the last pressed pad, shown on its
@@ -1627,7 +1709,8 @@ void PerformanceController::pressMenuItem() {
             menuPage_ != MenuPage::Echo && menuPage_ != MenuPage::Tempo))) commitSettingsChange();
         // On the map the chosen function opens its options, when it has any.
         if (menuPage_ == MenuPage::Setup && row >= Row::Pot1 && row <= Row::Pot6 &&
-            settings_.pots[selectedPot_].target != PotTarget::None) {
+            settings_.pots[selectedPot_].target != PotTarget::None &&
+            settings_.pots[selectedPot_].target != PotTarget::Character) {
             setMenuPage(MenuPage::Pot);
             return;
         }
@@ -1829,7 +1912,7 @@ float *PerformanceController::soundValue(ControlState &state, Row row, float &mi
         case Row::SweepTime: minimum = 50.0f; maximum = 3000.0f; step = 10.0f; return &state.sweepMs;
         case Row::DrumSweep: minimum = -4.0f; maximum = 4.0f; step = 0.1f; return &state.syndrumSweepOctaves;
         case Row::Length: minimum = 20.0f; maximum = 1000.0f; step = 5.0f; return &state.lickshotLengthMs;
-        case Row::Punch: minimum = 0.0f; maximum = 3.0f; step = 0.1f; return &state.lickshotPunchOctaves;
+        case Row::Punch: minimum = 0.0f; maximum = PerformanceConfig::kLickshotPunchMaxOctaves; step = 0.1f; return &state.lickshotPunchOctaves;
         case Row::PitchTime: minimum = 10.0f; maximum = 300.0f; step = 5.0f; return &state.lickshotPitchMs;
         case Row::Tone: minimum = 200.0f; maximum = 19000.0f; step = 100.0f; return &state.dryToneHz;
         case Row::Contour: minimum = -4.0f; maximum = 4.0f; step = 0.1f; return &state.filterContourOctaves;
@@ -1908,6 +1991,18 @@ void PerformanceController::formatTargetValue(PotTarget target,
         case PotTarget::Decay: formatConfiguredValue(target, state.decayMs, buffer, size); break;
         case PotTarget::SweepAmount: formatConfiguredValue(target, state.sweepAmount, buffer, size); break;
         case PotTarget::SweepTime: formatConfiguredValue(target, state.sweepMs, buffer, size); break;
+        case PotTarget::Range: formatConfiguredValue(target, state.sirenRangeOctaves, buffer, size); break;
+        case PotTarget::Interval:
+            formatConfiguredValue(target, state.twoToneIntervalSemitones, buffer, size); break;
+        case PotTarget::Punch: formatConfiguredValue(target, state.lickshotPunchOctaves, buffer, size); break;
+        case PotTarget::Length: formatConfiguredValue(target, state.sonarPulseMs, buffer, size); break;
+        case PotTarget::DrumSweep: {
+            const float octaves = state.syndrumSweepOctaves;
+            if (fabsf(octaves) < 0.05f) snprintf(buffer, size, "FLAT");
+            else snprintf(buffer, size, "%s %.1f oct", octaves > 0 ? "GIU" : "SU", fabsf(octaves));
+            break;
+        }
+        case PotTarget::Character: formatTargetValue(characterTarget(state), state, buffer, size); break;
         case PotTarget::None: snprintf(buffer, size, "OFF"); break;
         case PotTarget::Count: snprintf(buffer, size, "N/A"); break;
     }
