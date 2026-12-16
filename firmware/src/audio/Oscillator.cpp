@@ -18,7 +18,7 @@ float clampCutoff(float cutoff, float sampleRate) {
 
 }  // namespace
 
-Oscillator::Oscillator() : phase_(0.0f), syndrumTriangle_(0.0f) {}
+Oscillator::Oscillator() : phase_(0.0f) {}
 
 IRAM_ATTR float Oscillator::next(SirenMode mode, float frequencyHz, float modulation,
                        float envelopeLevel, bool lfoGate, float sampleRate) {
@@ -46,17 +46,8 @@ IRAM_ATTR float Oscillator::nextSyndrum(SyndrumWave wave, float frequencyHz,
     float output = 0.0f;
     if (wave == SyndrumWave::Sine) {
         output = sinf(phase_ * kTwoPi);
-    } else if (wave == SyndrumWave::Square) {
-        output = bandLimitedPulse(phase_, increment, 0.5f) * 0.72f;
     } else {
-        // Integrating the PolyBLEP square produces a low-alias triangle while
-        // retaining the shared oscillator phase used by every carrier.
-        const float square = bandLimitedPulse(phase_, increment, 0.5f);
-        syndrumTriangle_ += square * 4.0f * increment;
-        syndrumTriangle_ *= 0.99995f;
-        if (syndrumTriangle_ > 1.0f) syndrumTriangle_ = 1.0f;
-        if (syndrumTriangle_ < -1.0f) syndrumTriangle_ = -1.0f;
-        output = syndrumTriangle_ * 0.88f;
+        output = bandLimitedPulse(phase_, increment, 0.5f) * 0.72f;
     }
     advance(increment);
     return output;
@@ -72,13 +63,6 @@ IRAM_ATTR float Oscillator::renderVoice(SirenMode mode, float frequencyHz,
                               sampleRate);
     } else if (mode == SirenMode::Sonar) {
         output = nextSonar(lfoGate, sampleRate);
-    } else if (mode == SirenMode::Saw) {
-        output = nextSaw(increment);
-    } else if (mode == SirenMode::Triangle) {
-        output = nextTriangle();
-    } else if (mode == SirenMode::Sine1) {
-        output = nextSine1(frequencyHz, modulation, envelopeLevel, increment,
-                           sampleRate);
     } else if (mode == SirenMode::Sine2) {
         output = nextSine2(frequencyHz, modulation, envelopeLevel, increment,
                            sampleRate);
@@ -100,33 +84,6 @@ IRAM_ATTR void Oscillator::advance(float increment) {
     if (phase_ >= 1.0f) {
         phase_ -= floorf(phase_);
     }
-}
-
-IRAM_ATTR float Oscillator::nextSine1(float frequencyHz, float modulation,
-                            float, float phaseIncrement,
-                            float sampleRate) {
-    VoiceState &state = voices_[static_cast<int>(SirenMode::Sine1)];
-    float duty = kSine1Voicing.duty +
-                 modulation * kSine1Voicing.dutyModAmount;
-    duty = duty < kSine1MinimumDuty
-               ? kSine1MinimumDuty
-               : (duty > kSine1MaximumDuty ? kSine1MaximumDuty : duty);
-    float value = bandLimitedPulse(phase_, phaseIncrement, duty);
-    const float targetCutoff = clampCutoff(
-        frequencyHz * kSine1Voicing.harmonicFactor, sampleRate);
-    const float cutoffSmoothing = 1.0f / (0.004f * sampleRate);
-    state.smoothedCutoff +=
-        (targetCutoff - state.smoothedCutoff) * cutoffSmoothing;
-    if (state.cutoffUpdateCountdown == 0) {
-        state.filters[0].setCutoff(state.smoothedCutoff, sampleRate);
-        state.cutoffUpdateCountdown = 15;
-    } else {
-        --state.cutoffUpdateCountdown;
-    }
-    value = state.filters[0].process(value);
-    value = analogSaturate(value, kSine1Voicing.drive,
-                           kSine1Voicing.asymmetry);
-    return state.dcBlocker.process(value) * kSine1Voicing.outputGain;
 }
 
 IRAM_ATTR float Oscillator::nextSine2(float frequencyHz, float modulation,
@@ -185,20 +142,6 @@ IRAM_ATTR float Oscillator::nextSquare(float frequencyHz, float modulation,
     value = analogSaturate(value, kSquareVoicing.drive,
                            kSquareVoicing.asymmetry);
     return state.dcBlocker.process(value) * kSquareVoicing.outputGain;
-}
-
-IRAM_ATTR float Oscillator::nextSaw(float phaseIncrement) {
-    VoiceState &state = voices_[static_cast<int>(SirenMode::Saw)];
-    const float value = bandLimitedSaw(phase_, phaseIncrement);
-    return state.dcBlocker.process(value) * PerformanceConfig::kSawGain;
-}
-
-IRAM_ATTR float Oscillator::nextTriangle() {
-    VoiceState &state = voices_[static_cast<int>(SirenMode::Triangle)];
-    // A triangle is continuous at the phase wrap and its harmonics already
-    // decay as 1/n^2, so the stateless form stays clean without crossfade state.
-    const float value = 1.0f - 4.0f * fabsf(phase_ - 0.5f);
-    return state.dcBlocker.process(value) * PerformanceConfig::kTriangleGain;
 }
 
 IRAM_ATTR float Oscillator::nextLickshot(float frequencyHz, float modulation,

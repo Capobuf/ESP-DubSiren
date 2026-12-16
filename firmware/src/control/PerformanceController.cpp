@@ -30,14 +30,28 @@ void formatConfiguredValue(PotTarget target, float value,
 }
 
 // The one sound list of the panel, for the pads and for the Trigger voice:
-// SIREN, TWO TONE, LICKSHOT, SONAR, PING. The other families and variants
-// (SINE 1, GUNSHOT among them) stay reachable over the serial protocol.
-struct Voice { PanelSound sound; uint8_t variant; };
+// the five live voices, then the other variants. TWO TONE
+// TRIANGLE and SQUARE are only its LFO shapes: FORMA gives them. Each sound
+// has the name of its key and one footer line (about 27 characters).
+struct Voice { PanelSound sound; uint8_t variant; const char *name; const char *help; };
 constexpr Voice kVoices[] = {
-    {PanelSound::Classic, 1}, {PanelSound::TwoTone, 0}, {PanelSound::Lickshot, 5},
-    {PanelSound::Classic, 2}, {PanelSound::Ping, 0},
+    {PanelSound::Classic, 0, "SIREN", "IMPULSO STRETTO, BRILLANTE"},
+    {PanelSound::TwoTone, 0, "TWO TONE", "ALTERNA DUE NOTE"},
+    {PanelSound::Lickshot, 0, "LICKSHOT", "COLPO, TIENI PER RIPETERE"},
+    {PanelSound::Classic, 1, "SONAR", "UN PING A OGNI CICLO LFO"},
+    {PanelSound::Ping, 0, "PING", "COLPO TIPO SYNDRUM"},
+    {PanelSound::Lickshot, 1, "LICKSHOT HORN", "SUONO TENUTO, SENZA LFO"},
+    {PanelSound::Ping, 1, "PING SQUARE", "SYNDRUM CON ONDA QUADRA"},
+    {PanelSound::Gunshot, 0, "GUNSHOT", "SPARO: RUMORE E TONFO"},
+    {PanelSound::TestTone, 0, "TEST TONE", "BEEP SINUSOIDALE DI PROVA"},
 };
 constexpr int kVoiceCount = sizeof(kVoices) / sizeof(kVoices[0]);
+
+const Voice *findVoice(PanelSound sound, unsigned variant) {
+    for (const Voice &voice : kVoices)
+        if (voice.sound == sound && voice.variant == variant) return &voice;
+    return nullptr;
+}
 
 // A sound outside the list (set over serial) steps to the first voice.
 void stepPadVoice(ButtonConfig &button, int direction) {
@@ -51,7 +65,7 @@ void stepPadVoice(ButtonConfig &button, int direction) {
 }
 
 // What each choice does, one footer line (about 27 characters) in the order
-// of its enum or of kVoices.
+// of its enum; the sounds have theirs in kVoices.
 const char *potTargetHelp(PotTarget target) {
     static const char *help[] = {"NON FA NULLA", "NOTA: DA GRAVE AD ACUTO",
         "QUANTO VELOCE VA SU E GIU", "AMPIEZZA DEL SU E GIU", "VOLUME DELL'ECO",
@@ -73,9 +87,8 @@ PotTarget characterTarget(const ControlState &state) {
         case SirenMode::Gunshot:
         case SirenMode::TestTone: return PotTarget::None;
         case SirenMode::Lickshot:
-            if (state.lickshotArticulation == LickshotArticulation::Horn) return PotTarget::None;
-            if (state.lickshotArticulation != LickshotArticulation::Legacy) return PotTarget::Punch;
-            break;
+            return state.lickshotArticulation == LickshotArticulation::Horn ? PotTarget::None
+                                                                           : PotTarget::Punch;
         default: break;
     }
     if (!sirenShape(effectiveLfoShape(state))) return PotTarget::LfoDepth;
@@ -106,12 +119,8 @@ const char *shapeHelp(LfoShape shape) {
 }
 
 const char *voiceHelp(PanelSound sound, unsigned variant) {
-    static const char *help[] = {"IMPULSO STRETTO, BRILLANTE", "ALTERNA DUE NOTE",
-        "COLPO, TIENI PER RIPETERE", "UN PING A OGNI CICLO LFO", "COLPO TIPO SYNDRUM"};
-    static_assert(sizeof(help) / sizeof(help[0]) == kVoiceCount, "help");
-    for (int i = 0; i < kVoiceCount; ++i)
-        if (kVoices[i].sound == sound && kVoices[i].variant == variant) return help[i];
-    return nullptr;
+    const Voice *voice = findVoice(sound, variant);
+    return voice ? voice->help : nullptr;
 }
 
 }  // namespace
@@ -281,11 +290,7 @@ void PerformanceController::applyVoice(ControlState &state, PanelSound sound,
     state.sonarPulseMs = PerformanceConfig::kSonarPulseDecayMs;
     switch (sound) {
         case PanelSound::Classic:
-            state.mode = variant == 0 ? SirenMode::Sine1
-                       : variant == 1 ? SirenMode::Sine2
-                       : variant == 2 ? SirenMode::Sonar
-                       : variant == 3 ? SirenMode::Saw
-                                      : SirenMode::Triangle;
+            state.mode = variant == 0 ? SirenMode::Sine2 : SirenMode::Sonar;
             state.lfoShape = LfoShape::Classic;
             state.modulationEnabled = true;
             state.retrigger = false;
@@ -299,23 +304,21 @@ void PerformanceController::applyVoice(ControlState &state, PanelSound sound,
             break;
         case PanelSound::Lickshot:
             state.mode = SirenMode::Lickshot;
-            state.lickshotArticulation = variant < 2 ? LickshotArticulation::Legacy
-                : static_cast<LickshotArticulation>(variant - 1);
+            state.lickshotArticulation = variant == 0 ? LickshotArticulation::ShotRoll
+                                                      : LickshotArticulation::Horn;
             if (liveLickshot(state)) {
                 state.lickshotLengthMs = PerformanceConfig::kLickshotHitLengthMs;
                 state.lickshotPunchOctaves = PerformanceConfig::kLickshotHitPunchOctaves;
                 state.lickshotPitchMs = PerformanceConfig::kLickshotHitPitchMs;
             }
-            state.lfoShape = variant == 0 ? LfoShape::SawDown : LfoShape::AsymDown;
+            state.lfoShape = LfoShape::AsymDown;
             state.decayMs = PerformanceConfig::kExtendedDecayMs;
             state.modulationEnabled = true;
             state.retrigger = true;
             break;
         case PanelSound::Ping:
             state.mode = SirenMode::Syndrum;
-            state.syndrumWave = variant == 0 ? SyndrumWave::Sine
-                               : variant == 1 ? SyndrumWave::Triangle
-                                              : SyndrumWave::Square;
+            state.syndrumWave = variant == 0 ? SyndrumWave::Sine : SyndrumWave::Square;
             state.syndrumSweepOctaves = 2.0f;
             state.decayMs = PerformanceConfig::kExtendedDecayMs;
             state.modulationEnabled = false;
@@ -381,10 +384,8 @@ const char *PerformanceController::voiceName() const {
         variant = state.lfoShape == LfoShape::Triangle ? "TRIANGLE"
                 : state.lfoShape == LfoShape::Square ? "SQUARE" : "LFO";
     else if (state.mode == SirenMode::Lickshot && !liveLickshot(state))
-        variant = state.lickshotArticulation == LickshotArticulation::Legacy
-            ? panelSoundVariantName(PanelSound::Lickshot, state.lfoShape == LfoShape::AsymDown ? 1 : 0)
-            : panelSoundVariantName(PanelSound::Lickshot,
-                                    static_cast<unsigned>(state.lickshotArticulation) + 1);
+        variant = panelSoundVariantName(PanelSound::Lickshot,
+                                        static_cast<unsigned>(state.lickshotArticulation));
     else if (state.mode == SirenMode::Syndrum && state.syndrumWave != SyndrumWave::Sine)
         variant = panelSoundVariantName(PanelSound::Ping, static_cast<unsigned>(state.syndrumWave));
     // Named as the keys and the menu name them.
@@ -446,13 +447,10 @@ bool PerformanceController::savePad(unsigned padNumber) {
     SoundPatch patch;
     patch.valid = 1; patch.sound = button.sound; patch.variant = button.variant;
     switch (state.mode) {
-        case SirenMode::Sine1: patch.sound = PanelSound::Classic; patch.variant = 0; break;
-        case SirenMode::Sine2: patch.sound = PanelSound::Classic; patch.variant = 1; break;
-        case SirenMode::Sonar: patch.sound = PanelSound::Classic; patch.variant = 2; break;
-        case SirenMode::Saw: patch.sound = PanelSound::Classic; patch.variant = 3; break;
-        case SirenMode::Triangle: patch.sound = PanelSound::Classic; patch.variant = 4; break;
+        case SirenMode::Sine2: patch.sound = PanelSound::Classic; patch.variant = 0; break;
+        case SirenMode::Sonar: patch.sound = PanelSound::Classic; patch.variant = 1; break;
         case SirenMode::Square: patch.sound = PanelSound::TwoTone; patch.variant = state.lfoShape == LfoShape::Classic ? 0 : state.lfoShape == LfoShape::Triangle ? 1 : 2; break;
-        case SirenMode::Lickshot: patch.sound = PanelSound::Lickshot; patch.variant = state.lickshotArticulation == LickshotArticulation::Legacy ? (state.lfoShape == LfoShape::AsymDown ? 1 : 0) : static_cast<unsigned>(state.lickshotArticulation) + 1; break;
+        case SirenMode::Lickshot: patch.sound = PanelSound::Lickshot; patch.variant = static_cast<unsigned>(state.lickshotArticulation); break;
         case SirenMode::Syndrum: patch.sound = PanelSound::Ping; patch.variant = static_cast<unsigned>(state.syndrumWave); break;
         case SirenMode::Gunshot: patch.sound = PanelSound::Gunshot; patch.variant = 0; break;
         case SirenMode::TestTone: patch.sound = PanelSound::TestTone; patch.variant = 0; break;
@@ -1097,9 +1095,9 @@ const char *PerformanceController::padVariantName(unsigned padNumber) const {
 const char *PerformanceController::padVoiceName(unsigned padNumber) const {
     if (padNumber < 1 || padNumber > 4) return "UNKNOWN";
     const ButtonConfig &button = settings_.buttons[padNumber - 1];
-    // The siren family is named by its variant, the others by the family.
-    return button.sound == PanelSound::Classic
-        ? panelSoundVariantName(button.sound, button.variant) : panelSoundName(button.sound);
+    // Outside the list (TWO TONE TRIANGLE or SQUARE, set over serial): the family.
+    const Voice *voice = findVoice(button.sound, button.variant);
+    return voice ? voice->name : panelSoundName(button.sound);
 }
 
 unsigned PerformanceController::padVariant(unsigned padNumber) const {
@@ -1457,15 +1455,11 @@ void PerformanceController::rebuildMenuView() const {
                 addMenuRow(Row::Voice, "VOICE", "SUONO", voiceName());
             }
             if (state.mode != SirenMode::Gunshot) addSoundValue(state, Row::Tune, "TUNE", "PITCH", "Hz");
-            const bool roll = state.mode == SirenMode::Lickshot &&
-                (state.lickshotArticulation == LickshotArticulation::Roll || liveLickshot(state));
-            const bool articulated = roll || (state.mode == SirenMode::Lickshot &&
-                state.lickshotArticulation == LickshotArticulation::Shot);
-            if (articulated) {
+            if (liveLickshot(state)) {
                 addSoundValue(state, Row::Length, "LENGTH", "DURATA", "ms");
                 addSoundValue(state, Row::Punch, "PUNCH", "PUNCH", "oct");
                 addSoundValue(state, Row::PitchTime, "PITCH_TIME", "TEMPO PITCH", "ms");
-                if (roll) addSoundValue(state, Row::Rate, "RATE", "RATE", "Hz");
+                addSoundValue(state, Row::Rate, "RATE", "RATE", "Hz");
             } else addSoundValue(state, Row::Decay, "DECAY", "DECAY", "ms");
             if (state.mode == SirenMode::Syndrum) addSoundValue(state, Row::DrumSweep, "DRUM_SWEEP", "SWEEP PITCH", "oct");
             else if (state.mode != SirenMode::Gunshot) {
@@ -1491,7 +1485,7 @@ void PerformanceController::rebuildMenuView() const {
             if (state.rateZonesActive && !state.tempo.lfoSync)
                 addMenuRow(Row::ClassicRate, "RATE_ZONE", "RATE", rateName(state.classicModulation));
             if (state.mode != SirenMode::Syndrum && state.mode != SirenMode::Gunshot &&
-                !(state.mode == SirenMode::Lickshot && state.lickshotArticulation != LickshotArticulation::Legacy)) {
+                state.mode != SirenMode::Lickshot) {
                 static const char *shapes[] = {"SIREN", "TRIANGLE", "SQUARE", "SAW UP", "SAW DOWN", "ASYM UP", "ASYM DOWN", "PULSE 25", "PULSE 75", "MANUAL"};
                 addMenuRow(Row::Shape, "SHAPE", "FORMA", shapes[static_cast<unsigned>(state.lfoShape)]);
                 addMenuRow(Row::Modulation, "MODULATION", "MODULAZIONE", state.modulationEnabled ? "ON" : "OFF");

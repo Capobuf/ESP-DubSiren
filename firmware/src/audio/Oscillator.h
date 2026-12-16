@@ -28,9 +28,6 @@ private:
         uint8_t cutoffUpdateCountdown = 0;
     };
 
-    float nextSine1(float frequencyHz, float modulation,
-                    float envelopeLevel, float phaseIncrement,
-                    float sampleRate);
     float nextSine2(float frequencyHz, float modulation,
                     float envelopeLevel, float phaseIncrement,
                     float sampleRate);
@@ -38,8 +35,6 @@ private:
                        float phaseIncrement, float sampleRate);
     float nextSquare(float frequencyHz, float modulation, float envelopeLevel,
                      float phaseIncrement, float sampleRate);
-    float nextSaw(float phaseIncrement);
-    float nextTriangle();
     float nextLickshot(float frequencyHz, float modulation,
                        float envelopeLevel, float phaseIncrement,
                        float sampleRate);
@@ -51,6 +46,5 @@ private:
     bool previousSonarGate_ = false;
     float sonarPulseMs_ = PerformanceConfig::kSonarPulseDecayMs;
     float phase_;
-    float syndrumTriangle_;
     VoiceState voices_[static_cast<int>(SirenMode::Count)];
 };

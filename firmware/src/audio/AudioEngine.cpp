@@ -24,8 +24,8 @@ AudioEngine::AudioEngine()
       masterVolume_(0.50f),
       performanceBend_(0.0f),
       oscillatorFrequencyHz_(220.0f), lastDry_(0.0f), transitionStartDry_(0.0f),
-      noiseState_(0x6d2b79f5u), previousMode_(SirenMode::Sine1),
-      currentMode_(SirenMode::Sine1), modeTransitionRemaining_(0),
+      noiseState_(0x6d2b79f5u), previousMode_(SirenMode::Sine2),
+      currentMode_(SirenMode::Sine2), modeTransitionRemaining_(0),
       modeInitialized_(false), previousTrigger_(false), previousHold_(false),
       eventGateRemaining_(0) {}
 
@@ -48,10 +48,9 @@ IRAM_ATTR void AudioEngine::begin() {
 }
 
 IRAM_ATTR bool AudioEngine::isTonalMode(SirenMode mode) {
-    return mode == SirenMode::Sine1 || mode == SirenMode::Sine2 ||
+    return mode == SirenMode::Sine2 ||
            mode == SirenMode::TestTone || mode == SirenMode::Square ||
-           mode == SirenMode::Lickshot || mode == SirenMode::Sonar ||
-           mode == SirenMode::Saw || mode == SirenMode::Triangle;
+           mode == SirenMode::Lickshot || mode == SirenMode::Sonar;
 }
 
 IRAM_ATTR float AudioEngine::nextGunshot(float envelopeLevel, float tuneHz) {
@@ -149,7 +148,7 @@ IRAM_ATTR void AudioEngine::renderSegment(const ControlState &liveControls, cons
     // Zero decay selects the finite anti-click gate instead of a tail.
     const bool gateEnvelope = decayMs <= 0.0f;
     const auto articulation = controls.lickshotArticulation;
-    const bool articulatedLickshot = requestedMode == SirenMode::Lickshot && articulation != LickshotArticulation::Legacy;
+    const bool articulatedLickshot = requestedMode == SirenMode::Lickshot;
     const bool lickshotTransient = articulatedLickshot && articulation != LickshotArticulation::Horn;
     const float lickshotLength = controls.lickshotLengthMs;
     const float lickshotPunch = controls.lickshotPunchOctaves;
@@ -259,11 +258,8 @@ IRAM_ATTR void AudioEngine::renderSegment(const ControlState &liveControls, cons
             ? lfo_.next(shape, effectiveRate, controls.modUp,
                         controls.modDown, Config::kSampleRate)
             : 0.0f;
-        // ROLL and the live LICKSHOT repeat at Rate while held; only ROLL
-        // cuts its last hit on release.
-        if (lickshotTransient && (articulation == LickshotArticulation::Roll ||
-                                  articulation == LickshotArticulation::ShotRoll) &&
-            (controls.trigger || controls.hold)) {
+        // The live LICKSHOT repeats at Rate while held.
+        if (lickshotTransient && (controls.trigger || controls.hold)) {
             lickshotRollPhase_ += rate / Config::kSampleRate;
             if (lickshotRollPhase_ >= 1.0f) {
                 lickshotRollPhase_ -= 1.0f;
@@ -308,8 +304,7 @@ IRAM_ATTR void AudioEngine::renderSegment(const ControlState &liveControls, cons
                                         Config::kSampleRate))
             : 0.0f;
         if (lickshotTransient) envelopeLevel = lickshotEnvelope_.next(lickshotLength,
-            articulation == LickshotArticulation::Roll && !(controls.trigger || controls.hold || eventGate),
-            Config::kSampleRate);
+                                                                     Config::kSampleRate);
         float dry;
         const bool tonalTransition = modeTransitionRemaining_ > 0 && tonal &&
                                      isTonalMode(previousMode_);

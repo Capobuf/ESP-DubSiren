@@ -20,7 +20,7 @@ and `SET OUTPUT`; those commands are now rejected like any unknown command.
 Control commands:
 
 ```text
-SET MODE SINE1|SINE2|TEST_TONE|SQUARE|SAW|TRIANGLE|LICKSHOT|SONAR|SYNDRUM|GUNSHOT
+SET MODE SINE2|TEST_TONE|SQUARE|LICKSHOT|SONAR|SYNDRUM|GUNSHOT
 SET CLASSIC_PITCH LOW|MID|HIGH
 SET CLASSIC_MOD SLOW|MID|MEDIUM|FAST|MANUAL
 SET PITCH_POSITION <0..1>
@@ -33,9 +33,9 @@ SET LFO_DEPTH_OCT <0..2>
 SET DECAY_MS <0..3000>
 SET SWEEP <0..1>
 SET SWEEP_MS <50..3000>
-SET SYNDRUM_WAVE SINE|TRIANGLE|SQUARE
+SET SYNDRUM_WAVE SINE|SQUARE
 SET SYNDRUM_SWEEP <-4..4>
-SET LICKSHOT_MODE LEGACY|SHOT|ROLL|HORN|SHOT_ROLL
+SET LICKSHOT_MODE HORN|SHOT_ROLL
 SET LICKSHOT_LENGTH_MS <20..1000>
 SET LICKSHOT_PUNCH_OCT <0..3>
 SET LICKSHOT_PITCH_MS <10..300>
@@ -97,12 +97,13 @@ on their own voice. The 25 patch values are those of `soundPatchValue` in
 the Sonar LENGTH (ms).
 
 The sound family token `SIREN` and the LFO shape token `SIREN` are also
-accepted as `CLASSIC`. Variant counts are SIREN 5, TWO_TONE 3, LICKSHOT 6,
-PING 3, GUNSHOT 1 and TEST_TONE 1. Indici e token restano quelli di prima:
-`SIREN 1` (`SET MODE SINE2`) è la voce SIREN, che nei nomi di stato ora si
-chiama `SIREN` invece di `SINE 2`; `SIREN 0` resta SINE 1. `LICKSHOT 5`
-(`SET LICKSHOT_MODE SHOT_ROLL`) è la nuova voce LICKSHOT, con nome di variante
-`SHOT ROLL`; GUNSHOT resta disponibile.
+accepted as `CLASSIC`. Variant counts are SIREN 2, TWO_TONE 3, LICKSHOT 2,
+PING 2, GUNSHOT 1 and TEST_TONE 1. `SIREN 0` (`SET MODE SINE2`) è SIREN e
+`SIREN 1` è SONAR; `LICKSHOT 0` (`SET LICKSHOT_MODE SHOT_ROLL`) è LICKSHOT e
+`LICKSHOT 1` (`HORN`) è LICKSHOT HORN; `PING 0` è PING e `PING 1` è PING
+SQUARE. Nello schema 9 SINE1, SAW, TRIANGLE, i Lickshot LEGACY, SHOT e ROLL e
+il Ping TRIANGLE non esistono più: i loro token sono rifiutati come
+sconosciuti.
 
 `POT` is the raw normalized front-pot input. Assignment, zone/continuous
 mapping and musical ranges are applied only by the shared C++
@@ -129,11 +130,12 @@ Trigger voice when the selected button is a Trigger.
 interpreted by the shared C++ `PerformanceController`. With the factory layout
 PAD 1-3 are sound pads (SIREN, TWO TONE, LICKSHOT) and PAD 4 is Mod Up, which
 taps the tempo outside MANUAL. Home rotation steps the selected pad through
-the five sounds of the panel: SIREN, TWO TONE, LICKSHOT, SONAR, PING;
-push opens Menu. A held Trigger or Play Sound pad together with the encoder
+the 9 sounds of the panel (see [controls](controls.md)); push opens Menu.
+A held Trigger or Play Sound pad together with the encoder
 push, in either order, locks Hold on; one press of the locked pad or one
-encoder click unlocks it without playing or opening Menu. The other families and variants below
-stay reachable only through these commands.
+encoder click unlocks it without playing or opening Menu. The Two Tone
+TRIANGLE and SQUARE variants are not in that list: on the panel the LFO shape
+gives them.
 `PANEL_RESET` releases momentaries and preserves intentional Hold and delay.
 `TRIGGER`, `HOLD`, `MOD_UP`, `MOD_DOWN`, `ECHO_CUT` and `ECHO_SPIN` are kept as
 remote states OR-ed with the panel buttons, so a later panel event does not
@@ -216,7 +218,7 @@ Every packet begins with this packed, 10-byte little-endian header:
 A STATUS payload is UTF-8 JSON. `HELLO` currently returns:
 
 ```json
-{"name":"DubSiren","protocol":2,"sampleRate":48000,"blockSamples":480,"firmware":"0.9.0","i2sReady":true,"panel":{"revision":1,"settings":{"schema":8,"revision":1,"pots":[{"target":"PITCH","mode":"ZONES","min":80.00000,"max":1600.00000,"zones":[330.00000,680.00000,1000.00000]}],"buttons":[{"action":"TRIGGER","sound":"SIREN","variant":0,"latch":false}],"patches":[]},"persistenceStatus":"","display":{"width":320,"height":172,"mode":"HOME","menuIndex":0,"editing":false,"title":"PERFORMANCE","rows":[{"key":"SOUND","label":"SOUND","value":""}],"buttons":["TRIGGER","HOLD","MOD UP","ECHO CUT"],"padSelected":false,"voice":"SIREN","pitch":"MID","pitchMode":"ZONES","rate":"MID","rateMode":"ZONES","tuneHz":680.0000,"rateHz":3.0000}}}
+{"name":"DubSiren","protocol":2,"sampleRate":48000,"blockSamples":480,"firmware":"0.9.0","i2sReady":true,"panel":{"revision":1,"settings":{"schema":9,"revision":1,"pots":[{"target":"PITCH","mode":"ZONES","min":80.00000,"max":1600.00000,"zones":[330.00000,680.00000,1000.00000]}],"buttons":[{"action":"TRIGGER","sound":"SIREN","variant":0,"latch":false}],"patches":[]},"persistenceStatus":"","display":{"width":320,"height":172,"mode":"HOME","menuIndex":0,"editing":false,"title":"PERFORMANCE","rows":[{"key":"SOUND","label":"SOUND","value":""}],"buttons":["TRIGGER","HOLD","MOD UP","ECHO CUT"],"padSelected":false,"voice":"SIREN","pitch":"MID","pitchMode":"ZONES","rate":"MID","rateMode":"ZONES","tuneHz":680.0000,"rateHz":3.0000}}}
 ```
 
 `COMMAND_RESULT` has a 2–512 byte payload: byte 0 is `1` (accepted) or `0`
@@ -249,7 +251,7 @@ or menu state changes, at most every 200 ms, and at least once per second after
 HELLO while USB has space available; accepted commands no longer trigger an
 immediate STATUS. Failed periodic sends are retried no faster than every 200 ms.
 
-In firmware 0.9.0, `panel.settings` contains the complete schema-8 persistent
+In firmware 0.9.0, `panel.settings` contains the complete schema-9 persistent
 panel configuration and its revision: `pots`, `buttons` and `patches` at top
 level. A configuration stored by another schema
 is discarded at load and the factory settings apply. `panel.display.rows` contains ordered

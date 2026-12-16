@@ -91,10 +91,7 @@ bool CommandParser::parse(const String &rawCommand) {
         } else if (name == "LFO_SHAPE") {
             if (!parseLfoShape(valueText, state.lfoShape)) return false;
         } else if (name == "LICKSHOT_MODE") {
-            if (valueText == "LEGACY") state.lickshotArticulation = LickshotArticulation::Legacy;
-            else if (valueText == "SHOT") state.lickshotArticulation = LickshotArticulation::Shot;
-            else if (valueText == "ROLL") state.lickshotArticulation = LickshotArticulation::Roll;
-            else if (valueText == "HORN") state.lickshotArticulation = LickshotArticulation::Horn;
+            if (valueText == "HORN") state.lickshotArticulation = LickshotArticulation::Horn;
             else if (valueText == "SHOT_ROLL") state.lickshotArticulation = LickshotArticulation::ShotRoll;
             else return false;
         } else if (name == "SYNDRUM_WAVE") {
@@ -413,23 +410,19 @@ bool CommandParser::parseBool(const String &text, bool &value) {
 }
 
 bool CommandParser::parseMode(const String &text, SirenMode &mode) {
-    if (text == "SINE1") mode = SirenMode::Sine1;
-    else if (text == "SINE2") mode = SirenMode::Sine2;
+    if (text == "SINE2") mode = SirenMode::Sine2;
     else if (text == "TEST_TONE") mode = SirenMode::TestTone;
     else if (text == "SQUARE") mode = SirenMode::Square;
     else if (text == "LICKSHOT") mode = SirenMode::Lickshot;
     else if (text == "SONAR") mode = SirenMode::Sonar;
     else if (text == "SYNDRUM") mode = SirenMode::Syndrum;
     else if (text == "GUNSHOT") mode = SirenMode::Gunshot;
-    else if (text == "SAW") mode = SirenMode::Saw;
-    else if (text == "TRIANGLE") mode = SirenMode::Triangle;
     else return false;
     return true;
 }
 
 bool CommandParser::parseSyndrumWave(const String &text, SyndrumWave &wave) {
     if (text == "SINE") wave = SyndrumWave::Sine;
-    else if (text == "TRIANGLE") wave = SyndrumWave::Triangle;
     else if (text == "SQUARE") wave = SyndrumWave::Square;
     else return false;
     return true;

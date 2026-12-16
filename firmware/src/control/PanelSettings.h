@@ -83,7 +83,7 @@ struct SoundPatch {
 
 // One panel layout: older stored schemas are discarded, not migrated.
 struct PanelSettings {
-    static constexpr uint16_t kSchemaVersion = 8;
+    static constexpr uint16_t kSchemaVersion = 9;
     uint16_t schemaVersion = kSchemaVersion;
     PotConfig pots[6];
     ButtonConfig buttons[4];
@@ -163,10 +163,10 @@ inline const char *panelSoundName(PanelSound sound) {
 
 inline unsigned panelSoundVariantCount(PanelSound sound) {
     switch (sound) {
-        case PanelSound::Classic: return 5;
+        case PanelSound::Classic: return 2;
         case PanelSound::TwoTone: return 3;
-        case PanelSound::Lickshot: return 6;
-        case PanelSound::Ping: return 3;
+        case PanelSound::Lickshot: return 2;
+        case PanelSound::Ping: return 2;
         case PanelSound::Gunshot: return 1;
         case PanelSound::TestTone: return 1;
         case PanelSound::Count: break;
@@ -179,10 +179,10 @@ inline bool panelSoundSupportsLatch(PanelSound sound) {
 }
 
 inline const char *panelSoundVariantName(PanelSound sound, unsigned variant) {
-    static const char *classic[] = {"SINE 1", "SIREN", "SONAR", "SAW", "TRIANGLE"};
+    static const char *classic[] = {"SIREN", "SONAR"};
     static const char *twoTone[] = {"SIREN", "TRIANGLE", "SQUARE"};
-    static const char *lickshot[] = {"SAW DOWN", "ASYM DOWN", "SHOT", "ROLL", "HORN", "SHOT ROLL"};
-    static const char *ping[] = {"SINE", "TRIANGLE", "SQUARE"};
+    static const char *lickshot[] = {"SHOT ROLL", "HORN"};
+    static const char *ping[] = {"SINE", "SQUARE"};
     const unsigned count = panelSoundVariantCount(sound);
     if (count == 0 || variant >= count) return "UNKNOWN";
     switch (sound) {
@@ -239,7 +239,7 @@ inline bool validateSoundPatch(const SoundPatch &patch) {
     if (patch.sound >= PanelSound::Count || patch.variant >= panelSoundVariantCount(patch.sound) ||
         static_cast<unsigned>(s.mode) >= static_cast<unsigned>(SirenMode::Count) ||
         static_cast<unsigned>(s.lfoShape) > static_cast<unsigned>(LfoShape::Manual) ||
-        static_cast<unsigned>(s.syndrumWave) > 2 || static_cast<unsigned>(s.lickshotArticulation) > 4) return false;
+        static_cast<unsigned>(s.syndrumWave) > 1 || static_cast<unsigned>(s.lickshotArticulation) > 1) return false;
     if (!isfinite(s.tuneHz) || s.tuneHz < 30.0f || s.tuneHz > 9000.0f) return false;
     if (!isfinite(s.lfoRateHz) || s.lfoRateHz < 0.05f || s.lfoRateHz > 20.0f) return false;
     if (!isfinite(s.lfoDepthOctaves) || s.lfoDepthOctaves < 0.0f || s.lfoDepthOctaves > 2.0f) return false;
@@ -303,10 +303,8 @@ inline PanelSettings factoryPanelSettings() {
     // tempo, Mod Up in MANUAL.
     for (unsigned index = 0; index < 3; ++index)
         settings.buttons[index].action = ButtonAction::PlaySound;
-    settings.buttons[0].variant = 1;
     settings.buttons[1].sound = PanelSound::TwoTone;
     settings.buttons[2].sound = PanelSound::Lickshot;
-    settings.buttons[2].variant = 5;
     settings.buttons[3].action = ButtonAction::ModUp;
     return settings;
 }

@@ -117,8 +117,9 @@ fixed Tune label. Text sizing is presentation only; the C++ content remains
 authoritative.
 
 At Home, free encoder rotation steps the sound of the last pressed Play Sound
-pad (or the Trigger voice) through the five sounds of the panel: SIREN,
-TWO TONE, LICKSHOT, SONAR and PING. No outline marks that pad: its key and the
+pad (or the Trigger voice) through the 9 sounds of the panel: SIREN,
+TWO TONE, LICKSHOT, SONAR and PING, then LICKSHOT HORN, PING SQUARE, GUNSHOT
+and TEST TONE (see [controls](controls.md)). No outline marks that pad: its key and the
 banner show the new name. MENU > SUONO does the same. Depth is edited in the MOD menu or from a pot assigned
 to LFO Depth.
 
@@ -160,7 +161,7 @@ commands keep
 one 25 ms timer per control, flush periodically and send the final position
 on release.
 
-The ESP32 stores schema-8 `PanelSettings` in Preferences/NVS and reports corrupt
+The ESP32 stores schema-9 `PanelSettings` in Preferences/NVS and reports corrupt
 loads and save failures. A layout stored by another schema is discarded at
 load, without migration: factory settings apply. The device is authoritative on
 connection: the PC adopts STATUS and never pushes a mapping or stale local
@@ -218,7 +219,8 @@ forme diverse da SIREN e MANUAL; le voci che non usano il LFO non mostrano
 queste righe. ECO espone LIVELLO, RITARDO, FEEDBACK, FILTRO, COLORE e LOOP.
 Con un clock in SYNC, RATE e RITARDO diventano DIVISIONE.
 
-I suoni di un pad sono SIREN, TWO TONE, LICKSHOT, SONAR e PING. I
+I suoni di un pad sono i 9 della lista del pannello: SIREN, TWO TONE,
+LICKSHOT, SONAR e PING, poi LICKSHOT HORN, PING SQUARE, GUNSHOT e TEST TONE. I
 parametri del suono corrente
 restano al nuovo trigger dello stesso pad; cambiare suono applica i default.
 Decay TAU indica la costante esponenziale, non il tempo al silenzio; a 0
@@ -249,9 +251,9 @@ letti prevalgono sui valori della patch. Echo e Master
 restano globali; Recall non cancella il delay. Gli eventi audio
 catturano l'intero stato sonoro.
 
-Schema 8 (configurazione A, #72): un layout salvato con uno schema precedente viene scartato al
+Schema 9 (nove suoni): un layout salvato con uno schema precedente viene scartato al
 caricamento e valgono le impostazioni di fabbrica, con quattro memorie vuote.
-Il primo avvio dopo l'aggiornamento allo schema 8 perde quindi pot, tasti e
+Il primo avvio dopo l'aggiornamento allo schema 9 perde quindi pot, tasti e
 patch salvati.
 Trigger, Hold, latch attivo, Loop e leva non fanno parte della patch.
 

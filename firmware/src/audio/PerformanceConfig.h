@@ -32,10 +32,6 @@ inline int selectorZone(float position, int current, int zones) {
     return current;
 }
 constexpr float kTestGain = 0.72f;
-// Canonical saw/triangle oscillator levels. Keep the waveform itself neutral;
-// character can be added downstream without baking an arbitrary filter into it.
-constexpr float kSawGain = 0.72f;
-constexpr float kTriangleGain = 0.72f;
 constexpr float kEchoTimeMinMs = 50.0f;
 constexpr float kEchoTimeMaxMs = 1000.0f;
 constexpr float kEchoFilterDeadband = 0.05f;
@@ -61,11 +57,6 @@ struct SirenVoicing {
 
 // Internal tuning values: they describe this project's voicing, not any
 // third-party circuit. Keep them together so listening tests stay simple.
-constexpr SirenVoicing kSine1Voicing = {
-    6.00f, 0.360f, 0.090f, 1.03f, 0.008f, 0.56f,
-};
-constexpr float kSine1MinimumDuty = 0.270f;
-constexpr float kSine1MaximumDuty = 0.450f;
 constexpr SirenVoicing kSine2Voicing = {
     8.00f, 0.240f, 0.050f, 1.04f, 0.012f, 0.54f,
 };

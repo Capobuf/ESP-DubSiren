@@ -105,12 +105,9 @@ to the selected Tune and Rate. `SWEEP=0` bypasses both offsets. Triggering may
 therefore restart sweep and, when RETRIGGER is enabled, reset the LFO in the
 same block without resetting oscillator phase or delay.
 
-SINE1 and SINE2 use PolyBLEP pulse
-carriers with distinct duty ranges,
-one tracking low-pass filter, asymmetric saturation and DC blocking. Their
-duty responds to modulation, so harmonic balance changes during the sweep.
-Each sine voice has one implementation and shared filter state. Legacy
-voicing selection does not select a separate sine implementation. The outer
+SINE2 (the SIREN voice) uses a PolyBLEP pulse carrier,
+one tracking low-pass filter, asymmetric saturation and DC blocking. Its
+duty responds to modulation, so harmonic balance changes during the sweep. The outer
 envelopes remain in AudioEngine.
 TEST_TONE gates a fixed-pitch sine with the LFO; SQUARE retains PolyBLEP and
 one tracking low-pass, selecting high/low pitch with a 2.5 ms slew when the
@@ -143,7 +140,7 @@ an abrupt boundary.
 ## Performance controller
 
 `PerformanceController` is compiled into both firmware and the Android app.
-`PanelSettings` (schema 8) owns the single versioned POT and BTN mapping,
+`PanelSettings` (schema 9) owns the single versioned POT and BTN mapping,
 zones/ranges and the four sound patches. Raw numbered POT inputs, target curves, hysteresis and the
 filter macro are interpreted only in shared C++. The controller also owns the
 one sound list stepped by the encoder; Play Sound pads keep last-pressed
