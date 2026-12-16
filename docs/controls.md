@@ -1,7 +1,7 @@
 # Controls
 
 The firmware and the Android app share one panel layout with
-options. The factory layout has three sound pads (SINE 1, TWO TONE, GUNSHOT)
+options. The factory layout has three sound pads (SIREN, TWO TONE, LICKSHOT)
 and a tempo tap, with zoned Pitch and Rate; the other sounds, pot targets,
 button actions and sound options are reached from the encoder and its menu.
 
@@ -9,9 +9,10 @@ button actions and sound options are reached from the encoder and its menu.
 
 The factory layout provides three pitch positions, three automatic rates plus
 manual, momentary/continuous triggering, 50–1000 ms echo, feedback up to
-oscillation, a combined HP/LP filter and temporary wet mute. SINE 1 and SINE 2
-are filtered pulse-derived voices; their names do not imply mathematically pure
-sines. SINE 2 uses a narrower pulse and a higher filter cutoff. TEST TONE is
+oscillation, a combined HP/LP filter and temporary wet mute. SINE 1 and SIREN
+(formerly SINE 2) are filtered pulse-derived voices; their names do not imply
+mathematically pure sines. SIREN uses a narrower pulse and a higher filter
+cutoff. TEST TONE is
 gated by the LFO; SQUARE alternates high/low pitch. Manual stops the automatic
 LFO.
 
@@ -63,9 +64,9 @@ Musical calibration, voice defaults and DSP safety constants live in
 | POT4 | ECHO TIME: 50-1000 ms, logarithmic travel (midpoint about 224 ms) |
 | POT5 | ECHO FEEDBACK: 0-1.05, protected feedback |
 | POT6 | ECHO FILTER: LP <- FLAT -> HP |
-| BTN1 | sound pad, SINE 1 |
+| BTN1 | sound pad, SIREN |
 | BTN2 | sound pad, TWO TONE |
-| BTN3 | sound pad, GUNSHOT |
+| BTN3 | sound pad, LICKSHOT |
 | BTN4 | TAP TEMPO: a free echo follows the tapped tempo ([tempo](tempo.md)). In MANUAL it is MOD UP: pitch up while held and slow fall after release. BACK while the menu is open |
 | Encoder | previous/next sound of the last pressed pad, one step per detent, wraps; with a pad held, the up/down lever |
 | Encoder push | MENU; together with a held pad it locks the sound on (HOLD); while locked, one click unlocks |
@@ -108,7 +109,7 @@ off (modulation on).
 
 - SINE 1: PolyBLEP pulse with modulation-dependent duty 0.27-0.45,
   one tracking low-pass, asymmetric saturation and DC blocking; output gain 0.56.
-- SINE 2: the same stages with duty 0.19-0.29 and a
+- SIREN (SINE 2 over the protocol): the same stages with duty 0.19-0.29 and a
   different tracking cutoff; output gain 0.54. Both voices contain harmonics.
 - SONAR: sine carrier, gain 0.82, with a decaying ping on every rising
   LFO gate. RATE controls repetition, with one ping per automatic LFO cycle.
@@ -174,12 +175,19 @@ safety limiter. Echo never controls the dry gate.
 
 ## Voices, pads and encoder
 
-The panel has one list of six sounds, in this order: SINE 1, SINE 2, TWO
-TONE, SONAR, PING and GUNSHOT. Selecting a sound applies its defaults: the
+The panel has one list of five sounds, in this order: SIREN, TWO TONE,
+LICKSHOT, SONAR and PING. Selecting a sound applies its defaults: the
 sustained ones get the SIREN shape and DECAY 0, Two Tone also Retrigger on,
-the one-shots a 120 ms DECAY. The other families and variants (Saw, Triangle,
-Test Tone, Lickshot, the Two Tone and Ping variants) remain in the DSP and are
-reachable only over the serial protocol.
+the one-shots a 120 ms DECAY. The other families and variants (Sine 1, Saw,
+Triangle, Test Tone, Gunshot, the other Lickshot variants, the Two Tone and
+Ping variants) remain in the DSP and are reachable only over the serial
+protocol.
+
+Le impostazioni salvate non cambiano: un pad SINE 1 o GUNSHOT resta tale,
+con lo stesso nome e lo stesso suono. Sono fuori dalla lista, quindi il primo
+scatto dell'encoder da quel pad, in entrambi i versi, porta alla prima voce,
+SIREN. I nuovi pad di fabbrica valgono dopo RIPRISTINA o senza impostazioni
+salvate.
 
 A button assigned to PLAY SOUND is a sound pad with its own sound and optional
 latch. Last pad wins. At Home, free encoder rotation steps the sound of the
@@ -218,12 +226,13 @@ modulazione.
 ### Lickshot articolato (#5)
 
 Le varianti 0 SAW DOWN e 1 ASYM DOWN usano la sintesi con LFO.
-Le varianti 2 SHOT, 3 ROLL e 4 HORN sono selezionabili con PAD_CONFIG
-o dall'encoder. SHOT termina anche tenendo premuto; ROLL ripete a Rate Hz
+Le varianti 2 SHOT, 3 ROLL e 4 HORN sono selezionabili con PAD_CONFIG.
+La variante 5 SHOT ROLL è il LICKSHOT della lista dell'encoder e del pad 3 di
+fabbrica (#72). SHOT termina anche tenendo premuto; ROLL ripete a Rate Hz
 finché gate/Hold sono attivi e rilascia in massimo 3 ms; HORN sostiene senza LFO.
 Il pitch di SHOT/ROLL decade indipendentemente da Rate e dalla durata sonora.
 
-Comandi: `SET LICKSHOT_MODE LEGACY|SHOT|ROLL|HORN`,
+Comandi: `SET LICKSHOT_MODE LEGACY|SHOT|ROLL|HORN|SHOT_ROLL`,
 `SET LICKSHOT_LENGTH_MS 20..1000`, `SET LICKSHOT_PUNCH_OCT 0..3`,
 `SET LICKSHOT_PITCH_MS 10..300`. Length è il tempo al silenzio, con attacco
 di 2 ms; Punch è la caduta iniziale in ottave; Pitch Ms è la costante di tempo
@@ -232,6 +241,24 @@ Le articolazioni SHOT/ROLL/HORN non usano il LFO per ampiezza/pitch e non azzera
 HORN resta selezionato al nuovo colpo se richiamato come variante del pad.
 
 Restano da verificare ascolto sul riddim e costo DSP massimo sull'ESP.
+
+### LICKSHOT live (#72)
+
+Un solo pad per il colpo singolo e le ripetizioni. Alla pressione il primo
+colpo parte subito; tenendo premuto, i colpi successivi seguono ogni ciclo di
+RATE e ciascuno riavvia l'inviluppo. Al rilascio non partono altri colpi e
+l'ultimo completa la sua durata, anche con un tocco brevissimo; l'eco già
+generata prosegue. Una nuova pressione, anche durante la coda, fa partire
+subito un nuovo colpo. Le ripetizioni nascono dalla pressione, funzionano con
+l'eco a zero e non richiedono HOLD.
+
+Selezionarlo applica il punto di partenza delle prove d'ascolto della #72:
+durata 260 ms, Punch 2,1 ottave, costante di caduta del pitch 39 ms. PITCH è
+la nota d'arrivo, scalata di 310/680: LOW 150, MID 310, HIGH 456 Hz. Overlay
+e menu SUONO mostrano gli Hz suonati. RATE resta RATE, la cadenza: con il pot
+a zone ha SLOW, MID e FAST su tutta la corsa, senza MANUAL, come SONAR. In
+SYNC segue la divisione del LFO. La taratura numerica resta da verificare
+all'ascolto.
 
 ### Tone e Contour dry (#8)
 

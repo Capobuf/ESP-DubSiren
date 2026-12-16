@@ -6,14 +6,15 @@ alimentazione, upload del firmware e un protocollo seriale di controllo e
 diagnostica; non trasporta audio.
 
 Il pannello ha un solo layout con opzioni. Quello di fabbrica offre tre pad
-(SINE 1, TWO TONE, GUNSHOT), Pitch a tre posizioni e Rate a tre velocità più
+(SIREN, TWO TONE, LICKSHOT), Pitch a tre posizioni e Rate a tre velocità più
 Manual. Con Decay a zero (default) il dry usa solo un gate anti-click di 2 ms
 in attacco e 3 ms in rilascio. Echo Level zero esclude
 completamente il wet. Le voci e la risposta dei controlli hanno una taratura
 di progetto; una corrispondenza sonora con strumenti esterni non è misurata.
 
-L'encoder scorre sei suoni: Sine 1, Sine 2, Two Tone, Sonar, Ping (Syndrum) e
-Gunshot. Le altre voci del DSP restano raggiungibili solo dal protocollo seriale.
+L'encoder scorre cinque suoni: Siren, Two Tone, Lickshot, Sonar e Ping
+(Syndrum). Le altre voci del DSP, fra cui Sine 1 e Gunshot, restano
+raggiungibili solo dal protocollo seriale.
 Dynamic Sweep, forme LFO aggiuntive, Tone/Contour ed Echo Color/Loop/Spin sono
 opzioni dello stesso layout, raggiungibili dal menu; Sonar emette ping
 pulsanti con cadenza regolata da Rate.
@@ -72,7 +73,7 @@ per Windows e Android, che compila gli stessi sorgenti C++ del firmware.
 
 La superficie predefinita presenta PITCH, RATE, ECHO LEVEL, ECHO TIME,
 ECHO FEEDBACK ed ECHO FILTER; BTN1-BTN3 sono pad con un suono ciascuno
-(SINE 1, TWO TONE, GUNSHOT) e BTN4 è TAP TEMPO, che in MANUAL diventa MOD UP.
+(SIREN, TWO TONE, LICKSHOT) e BTN4 è TAP TEMPO, che in MANUAL diventa MOD UP.
 L'encoder scorre i suoni dell'ultimo pad premuto; premendolo si apre il menu
 al rilascio del click, mentre premuto insieme a un pad blocca il suono (HOLD,
 con un lucchetto sul tasto); un tocco sul tasto bloccato o un click lo sblocca. I sei pot e i quattro pulsanti sono configurabili da

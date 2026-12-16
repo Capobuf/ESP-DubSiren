@@ -35,7 +35,7 @@ SET SWEEP <0..1>
 SET SWEEP_MS <50..3000>
 SET SYNDRUM_WAVE SINE|TRIANGLE|SQUARE
 SET SYNDRUM_SWEEP <-4..4>
-SET LICKSHOT_MODE LEGACY|SHOT|ROLL|HORN
+SET LICKSHOT_MODE LEGACY|SHOT|ROLL|HORN|SHOT_ROLL
 SET LICKSHOT_LENGTH_MS <20..1000>
 SET LICKSHOT_PUNCH_OCT <0..3>
 SET LICKSHOT_PITCH_MS <10..300>
@@ -91,8 +91,12 @@ PANEL BEGIN|COMMIT|CANCEL
 ```
 
 The sound family token `SIREN` and the LFO shape token `SIREN` are also
-accepted as `CLASSIC`. Variant counts are SIREN 5, TWO_TONE 3, LICKSHOT 5,
-PING 3, GUNSHOT 1 and TEST_TONE 1.
+accepted as `CLASSIC`. Variant counts are SIREN 5, TWO_TONE 3, LICKSHOT 6,
+PING 3, GUNSHOT 1 and TEST_TONE 1. Indici e token restano quelli di prima:
+`SIREN 1` (`SET MODE SINE2`) è la voce SIREN, che nei nomi di stato ora si
+chiama `SIREN` invece di `SINE 2`; `SIREN 0` resta SINE 1. `LICKSHOT 5`
+(`SET LICKSHOT_MODE SHOT_ROLL`) è la nuova voce LICKSHOT, con nome di variante
+`SHOT ROLL`; GUNSHOT resta disponibile.
 
 `POT` is the raw normalized front-pot input. Assignment, zone/continuous
 mapping and musical ranges are applied only by the shared C++
@@ -117,9 +121,9 @@ Trigger voice when the selected button is a Trigger.
 
 `PAD`, `ENCODER_SWITCH`, and `ENCODER_ROTATE` are raw front-panel actions
 interpreted by the shared C++ `PerformanceController`. With the factory layout
-PAD 1-3 are sound pads (SINE 1, TWO TONE, GUNSHOT) and PAD 4 is Mod Up, which
+PAD 1-3 are sound pads (SIREN, TWO TONE, LICKSHOT) and PAD 4 is Mod Up, which
 taps the tempo outside MANUAL. Home rotation steps the selected pad through
-the six sounds of the panel: SINE 1, SINE 2, TWO TONE, SONAR, PING, GUNSHOT;
+the five sounds of the panel: SIREN, TWO TONE, LICKSHOT, SONAR, PING;
 push opens Menu. A held Trigger or Play Sound pad together with the encoder
 push, in either order, locks Hold on; one press of the locked pad or one
 encoder click unlocks it without playing or opening Menu. The other families and variants below
@@ -178,7 +182,7 @@ FEEDBACK value. ECHO_LOOP takes precedence and recirculates existing ring-buffer
 audio without acquiring dry input or applying feedback to the write. ECHO_CUT
 continues to mute only wet output.
 
-At boot the Trigger voice is SINE 1 with the SIREN shape and zoned Pitch and
+At boot the Trigger voice is SIREN with the SIREN shape and zoned Pitch and
 Rate. Pitch 330/680/1000 Hz and automatic rates 0.70/3.00/6.50 Hz
 are project calibration values.
 The SIREN and MANUAL shapes use their own fixed pitch sweep (see controls.md)
@@ -206,7 +210,7 @@ Every packet begins with this packed, 10-byte little-endian header:
 A STATUS payload is UTF-8 JSON. `HELLO` currently returns:
 
 ```json
-{"name":"DubSiren","protocol":2,"sampleRate":48000,"blockSamples":480,"firmware":"0.9.0","i2sReady":true,"panel":{"revision":1,"settings":{"schema":7,"revision":1,"pots":[{"target":"PITCH","mode":"ZONES","min":80.00000,"max":1600.00000,"zones":[330.00000,680.00000,1000.00000]}],"buttons":[{"action":"TRIGGER","sound":"SIREN","variant":0,"latch":false}],"patches":[]},"persistenceStatus":"","display":{"width":320,"height":172,"mode":"HOME","menuIndex":0,"editing":false,"title":"PERFORMANCE","rows":[{"key":"SOUND","label":"SOUND","value":""}],"buttons":["TRIGGER","HOLD","MOD UP","ECHO CUT"],"padSelected":false,"voice":"SINE 1","pitch":"MID","pitchMode":"ZONES","rate":"MID","rateMode":"ZONES","tuneHz":680.0000,"rateHz":3.0000}}}
+{"name":"DubSiren","protocol":2,"sampleRate":48000,"blockSamples":480,"firmware":"0.9.0","i2sReady":true,"panel":{"revision":1,"settings":{"schema":7,"revision":1,"pots":[{"target":"PITCH","mode":"ZONES","min":80.00000,"max":1600.00000,"zones":[330.00000,680.00000,1000.00000]}],"buttons":[{"action":"TRIGGER","sound":"SIREN","variant":0,"latch":false}],"patches":[]},"persistenceStatus":"","display":{"width":320,"height":172,"mode":"HOME","menuIndex":0,"editing":false,"title":"PERFORMANCE","rows":[{"key":"SOUND","label":"SOUND","value":""}],"buttons":["TRIGGER","HOLD","MOD UP","ECHO CUT"],"padSelected":false,"voice":"SIREN","pitch":"MID","pitchMode":"ZONES","rate":"MID","rateMode":"ZONES","tuneHz":680.0000,"rateHz":3.0000}}}
 ```
 
 `COMMAND_RESULT` has a 2–512 byte payload: byte 0 is `1` (accepted) or `0`
@@ -232,7 +236,9 @@ menu rows. `panel.display` is logical state, not pixels: it reports the fixed
 dimensions, Home/Menu mode, menu cursor/edit state, ordered row keys, current
 Depth, Echo Loop, the four button actions, `padSelected` (the selected button
 is a Play Sound pad), `voice` (the Trigger voice name), confirmed pitch/rate
-labels and modes, Hold, Echo Cut and tuneHz/rateHz. Firmware sends an updated STATUS packet when controller
+labels and modes, Hold, Echo Cut and tuneHz/rateHz. `tuneHz` è il valore di
+PITCH: il LICKSHOT live (SHOT ROLL) suona a `tuneHz` × 310/680, come mostrano
+overlay e menu. Firmware sends an updated STATUS packet when controller
 or menu state changes, at most every 200 ms, and at least once per second after
 HELLO while USB has space available; accepted commands no longer trigger an
 immediate STATUS. Failed periodic sends are retried no faster than every 200 ms.

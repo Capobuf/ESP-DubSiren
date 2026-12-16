@@ -95,6 +95,7 @@ bool CommandParser::parse(const String &rawCommand) {
             else if (valueText == "SHOT") state.lickshotArticulation = LickshotArticulation::Shot;
             else if (valueText == "ROLL") state.lickshotArticulation = LickshotArticulation::Roll;
             else if (valueText == "HORN") state.lickshotArticulation = LickshotArticulation::Horn;
+            else if (valueText == "SHOT_ROLL") state.lickshotArticulation = LickshotArticulation::ShotRoll;
             else return false;
         } else if (name == "SYNDRUM_WAVE") {
             if (!parseSyndrumWave(valueText, state.syndrumWave)) return false;

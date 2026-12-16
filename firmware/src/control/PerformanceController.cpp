@@ -29,12 +29,13 @@ void formatConfiguredValue(PotTarget target, float value,
     else snprintf(buffer, size, descriptor->valueFormat, value * descriptor->displayScale);
 }
 
-// The one sound list of the panel, for the pads and for the Trigger voice.
-// The other families and variants stay reachable over the serial protocol.
+// The one sound list of the panel, for the pads and for the Trigger voice:
+// SIREN, TWO TONE, LICKSHOT, SONAR, PING. The other families and variants
+// (SINE 1, GUNSHOT among them) stay reachable over the serial protocol.
 struct Voice { PanelSound sound; uint8_t variant; };
 constexpr Voice kVoices[] = {
-    {PanelSound::Classic, 0}, {PanelSound::Classic, 1}, {PanelSound::TwoTone, 0},
-    {PanelSound::Classic, 2}, {PanelSound::Ping, 0}, {PanelSound::Gunshot, 0},
+    {PanelSound::Classic, 1}, {PanelSound::TwoTone, 0}, {PanelSound::Lickshot, 5},
+    {PanelSound::Classic, 2}, {PanelSound::Ping, 0},
 };
 constexpr int kVoiceCount = sizeof(kVoices) / sizeof(kVoices[0]);
 
@@ -81,9 +82,8 @@ const char *shapeHelp(LfoShape shape) {
 }
 
 const char *voiceHelp(PanelSound sound, unsigned variant) {
-    static const char *help[] = {"IMPULSO LARGO FILTRATO", "IMPULSO STRETTO, BRILLANTE",
-        "ALTERNA DUE NOTE", "UN PING A OGNI CICLO LFO", "COLPO TIPO SYNDRUM",
-        "SPARO DI RUMORE"};
+    static const char *help[] = {"IMPULSO STRETTO, BRILLANTE", "ALTERNA DUE NOTE",
+        "COLPO, TIENI PER RIPETERE", "UN PING A OGNI CICLO LFO", "COLPO TIPO SYNDRUM"};
     static_assert(sizeof(help) / sizeof(help[0]) == kVoiceCount, "help");
     for (int i = 0; i < kVoiceCount; ++i)
         if (kVoices[i].sound == sound && kVoices[i].variant == variant) return help[i];
@@ -271,8 +271,12 @@ void PerformanceController::applyVoice(ControlState &state, PanelSound sound,
         case PanelSound::Lickshot:
             state.mode = SirenMode::Lickshot;
             state.lickshotArticulation = variant < 2 ? LickshotArticulation::Legacy
-                : variant == 2 ? LickshotArticulation::Shot
-                : variant == 3 ? LickshotArticulation::Roll : LickshotArticulation::Horn;
+                : static_cast<LickshotArticulation>(variant - 1);
+            if (liveLickshot(state)) {
+                state.lickshotLengthMs = PerformanceConfig::kLickshotHitLengthMs;
+                state.lickshotPunchOctaves = PerformanceConfig::kLickshotHitPunchOctaves;
+                state.lickshotPitchMs = PerformanceConfig::kLickshotHitPitchMs;
+            }
             state.lfoShape = variant == 0 ? LfoShape::SawDown : LfoShape::AsymDown;
             state.decayMs = PerformanceConfig::kExtendedDecayMs;
             state.modulationEnabled = true;
@@ -340,7 +344,7 @@ const char *PerformanceController::voiceName() const {
     if (state.mode == SirenMode::Square && !sirenShape(state.lfoShape))
         variant = state.lfoShape == LfoShape::Triangle ? "TRIANGLE"
                 : state.lfoShape == LfoShape::Square ? "SQUARE" : "LFO";
-    else if (state.mode == SirenMode::Lickshot)
+    else if (state.mode == SirenMode::Lickshot && !liveLickshot(state))
         variant = state.lickshotArticulation == LickshotArticulation::Legacy
             ? panelSoundVariantName(PanelSound::Lickshot, state.lfoShape == LfoShape::AsymDown ? 1 : 0)
             : panelSoundVariantName(PanelSound::Lickshot,
@@ -382,6 +386,9 @@ void PerformanceController::applySound(ControlState &state, unsigned index,
         state.retrigger = previous.retrigger;
         state.decayMs = previous.decayMs;
         state.syndrumSweepOctaves = previous.syndrumSweepOctaves;
+        state.lickshotLengthMs = previous.lickshotLengthMs;
+        state.lickshotPunchOctaves = previous.lickshotPunchOctaves;
+        state.lickshotPitchMs = previous.lickshotPitchMs;
     }
     if (restore) static_cast<SoundState &>(state) = patch.state;
     // A saved patch keeps its own values; any other new sound takes the pot's.
@@ -787,7 +794,7 @@ bool PerformanceController::setPot(unsigned potNumber, float position) {
     applyPotValue(state, config, position);
     formatTargetValue(config.target, state, overlayValue_, sizeof(overlayValue_));
     if (config.mode == PotMode::Continuous && config.target == PotTarget::Pitch)
-        snprintf(overlayValue_, sizeof(overlayValue_), "%.0f Hz", state.tuneHz);
+        snprintf(overlayValue_, sizeof(overlayValue_), "%.0f Hz", voiceTuneHz(state));
     if (config.mode == PotMode::Continuous && config.target == PotTarget::Rate && !state.tempo.lfoSync)
         snprintf(overlayValue_, sizeof(overlayValue_), "%.2f Hz", state.lfoRateHz);
     const bool transient = state.mode == SirenMode::Syndrum ||
@@ -1368,13 +1375,15 @@ void PerformanceController::rebuildMenuView() const {
                 addMenuRow(Row::Voice, "VOICE", "SUONO", voiceName());
             }
             if (state.mode != SirenMode::Gunshot) addSoundValue(state, Row::Tune, "TUNE", "PITCH", "Hz");
-            const bool articulated = state.mode == SirenMode::Lickshot &&
-                (state.lickshotArticulation == LickshotArticulation::Shot || state.lickshotArticulation == LickshotArticulation::Roll);
+            const bool roll = state.mode == SirenMode::Lickshot &&
+                (state.lickshotArticulation == LickshotArticulation::Roll || liveLickshot(state));
+            const bool articulated = roll || (state.mode == SirenMode::Lickshot &&
+                state.lickshotArticulation == LickshotArticulation::Shot);
             if (articulated) {
                 addSoundValue(state, Row::Length, "LENGTH", "DURATA", "ms");
                 addSoundValue(state, Row::Punch, "PUNCH", "PUNCH", "oct");
                 addSoundValue(state, Row::PitchTime, "PITCH_TIME", "TEMPO PITCH", "ms");
-                if (state.lickshotArticulation == LickshotArticulation::Roll) addSoundValue(state, Row::Rate, "RATE", "RATE", "Hz");
+                if (roll) addSoundValue(state, Row::Rate, "RATE", "RATE", "Hz");
             } else addSoundValue(state, Row::Decay, "DECAY", "DECAY", "ms");
             if (state.mode == SirenMode::Syndrum) addSoundValue(state, Row::DrumSweep, "DRUM_SWEEP", "SWEEP PITCH", "oct");
             else if (state.mode != SirenMode::Gunshot) {
@@ -1792,8 +1801,8 @@ void PerformanceController::editMenuItem(Row row, int direction) {
                 static_cast<int>(button.action), direction,
                 static_cast<int>(ButtonAction::Count)));
             if (button.action == ButtonAction::PlaySound) {
-                button.sound = PanelSound::Classic;
-                button.variant = 0;
+                button.sound = kVoices[0].sound;
+                button.variant = kVoices[0].variant;
                 button.latch = false;
             }
             break;
@@ -1845,7 +1854,9 @@ void PerformanceController::addSoundValue(const ControlState &state, Row row, co
     float minimum, maximum, step;
     const float *number = soundValue(copy, row, minimum, maximum, step);
     char value[32];
-    snprintf(value, sizeof(value), step < 1.0f ? "%.2f %s" : "%.0f %s", *number, unit);
+    // PITCH shows the pitch the voice plays, as the overlay does.
+    snprintf(value, sizeof(value), step < 1.0f ? "%.2f %s" : "%.0f %s",
+             row == Row::Tune ? voiceTuneHz(state) : *number, unit);
     addMenuRow(row, key, label, value);
 }
 
@@ -1874,8 +1885,8 @@ void PerformanceController::formatTargetValue(PotTarget target,
     switch (target) {
         case PotTarget::Pitch:
             if (state.pitchZonesActive)
-                snprintf(buffer, size, "%s - %.0f Hz", pitchName(state.classicPitch), state.tuneHz);
-            else snprintf(buffer, size, "%.0f Hz", state.tuneHz);
+                snprintf(buffer, size, "%s - %.0f Hz", pitchName(state.classicPitch), voiceTuneHz(state));
+            else snprintf(buffer, size, "%.0f Hz", voiceTuneHz(state));
             break;
         case PotTarget::Rate:
             if (state.rateZonesActive) {

@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <vector>
 
 #include "audio/AudioEngine.h"
 #include "audio/Delay.h"
@@ -331,7 +332,7 @@ void testPadController() {
     assert(parser.lockedButton() == 1 && strcmp(parser.overlayValue(), "BLOCCATO") == 0);
     // Hold survives a change of the pad's sound.
     assert(parser.parse("PANEL BUTTON 1 SOUND CLASSIC 1 0"));
-    assert(strcmp(parser.padVoiceName(1), "SINE 2") == 0);
+    assert(strcmp(parser.padVoiceName(1), "SIREN") == 0);
     assert(store.snapshot().hold && store.snapshot().mode == SirenMode::Sine2);
     assert(parser.parse("PANEL BUTTON 1 SOUND CLASSIC 0 0"));
     assert(parser.parse("ENCODER_SWITCH 1"));
@@ -430,12 +431,22 @@ void testPanelDisplayState() {
     assert(parser.displayWidth() == 320 && parser.displayHeight() == 172);
     assert(strcmp(parser.displayModeName(), "HOME") == 0);
     // Free rotation at Home steps the sound of the last pressed pad, and so
-    // does the SOUND row of the menu.
+    // does the SOUND row of the menu. An old SINE 1 pad keeps its name and
+    // sound; it is outside the list, so its first step either way is SIREN.
+    assert(strcmp(parser.padVoiceName(1), "SINE 1") == 0);
+    assert(parser.parse("PAD 1 1")); assert(parser.parse("PAD 1 0"));
+    assert(store.snapshot().mode == SirenMode::Sine1);
     assert(parser.parse("ENCODER_ROTATE NEXT"));
     assert(parser.padVariant(1) == 1 && store.snapshot().mode == SirenMode::Sine2);
     assert(strcmp(parser.voiceName(), parser.padVoiceName(1)) == 0);
+    assert(strcmp(parser.voiceName(), "SIREN") == 0);
+    assert(parser.parse("PANEL BUTTON 1 SOUND CLASSIC 0 0"));
+    assert(store.snapshot().mode == SirenMode::Sine1);
+    assert(parser.parse("ENCODER_ROTATE PREV"));
+    assert(parser.padVariant(1) == 1 && store.snapshot().mode == SirenMode::Sine2);
+    // Inside the list it wraps: before SIREN comes PING.
     stepSound(parser, -1);
-    assert(parser.padVariant(1) == 0 && store.snapshot().mode == SirenMode::Sine1);
+    assert(strcmp(parser.padVoiceName(1), "PING") == 0 && store.snapshot().mode == SirenMode::Syndrum);
     assert(parser.parse("ENCODER_ROTATE NEXT"));
     assert(parser.padVariant(1) == 1);
     assert(store.snapshot().mode == SirenMode::Sine2);
@@ -459,7 +470,7 @@ void testPanelDisplayState() {
     // banner names the selected control and explains what it does.
     assert(parser.controlsMap() && parser.menuItemCount() == 11);
     assert(is(parser.menuItemKey(0), "POT_1") && is(parser.menuItemLabel(6), "TASTO 1"));
-    assert(is(parser.menuItemValue(6), "SINE 2"));
+    assert(is(parser.menuItemValue(6), "SIREN"));
     assert(parser.mapControl() == 1);
     assert(is(parser.menuTitle(), "POT 1 - PITCH"));
     assert(is(parser.menuFooter(), "NOTA: DA GRAVE AD ACUTO"));
@@ -560,10 +571,15 @@ void testPanelDisplayState() {
     assert(parser.parse("ENCODER_ROTATE PREV"));
     click();
     assert(is(parser.menuTitle(), "TASTO 1 - PLAY SOUND") && is(parser.menuItemKey(0), "SOUND"));
+    // A key made a pad again starts on the first sound of the list, SIREN.
+    assert(is(parser.padVoiceName(1), "SIREN"));
     click();
-    assert(is(parser.menuFooter(), "IMPULSO LARGO FILTRATO"));
-    assert(parser.parse("ENCODER_ROTATE NEXT"));
     assert(is(parser.menuFooter(), "IMPULSO STRETTO, BRILLANTE"));
+    assert(parser.parse("ENCODER_ROTATE NEXT"));
+    assert(is(parser.menuFooter(), "ALTERNA DUE NOTE"));
+    assert(parser.parse("ENCODER_ROTATE NEXT"));
+    assert(is(parser.menuFooter(), "COLPO, TIENI PER RIPETERE"));
+    assert(parser.parse("ENCODER_ROTATE PREV"));
     click();
     back();
     assert(parser.controlsMap() && parser.mapControl() == 7);
@@ -597,8 +613,9 @@ void testExtendedEncoderGestures() {
     ControlStore store;
     CommandParser parser(store);
     assert(padLayout(parser));
-    // The SOUND row walks the selected pad through the one sound list and
-    // wraps; a sound outside it (pad 3, set over serial) steps to the first.
+    // The SOUND row walks the selected pad through the one sound list of five
+    // and wraps; a sound outside it (SINE 1 on pad 1, LICKSHOT SAW DOWN on
+    // pad 3) steps to the first, SIREN.
     for (unsigned pad = 1; pad <= 4; ++pad) {
         char command[24];
         snprintf(command, sizeof(command), "PAD_SELECT %u", pad);
@@ -607,12 +624,12 @@ void testExtendedEncoderGestures() {
         const float tune = store.snapshot().tuneHz;
         const unsigned sequence = store.snapshot().activationSequence;
         stepSound(parser, 1);
-        if (pad == 3) assert(strcmp(parser.padVoiceName(3), "SINE 1") == 0);
+        if (pad == 1 || pad == 3) assert(strcmp(parser.padVoiceName(pad), "SIREN") == 0);
         const ButtonConfig first = parser.panelSettings().buttons[pad - 1];
-        for (int step = 0; step < 6; ++step) {
+        for (int step = 0; step < 5; ++step) {
             stepSound(parser, 1);
             const ButtonConfig &now = parser.panelSettings().buttons[pad - 1];
-            assert((now.sound == first.sound && now.variant == first.variant) == (step == 5));
+            assert((now.sound == first.sound && now.variant == first.variant) == (step == 4));
             assert(store.snapshot().lfoDepthOctaves == depth);
             assert(store.snapshot().tuneHz == tune);
             assert(!store.snapshot().modUp && !store.snapshot().modDown);
@@ -836,8 +853,9 @@ void testPotsFollowSound() {
     assert(parser.setPhysicalPot(2, 0.05f));  // Power-on scan: SLOW.
     assert(store.snapshot().classicModulation == ClassicModulation::Slow);
     assert(parser.potConfig(2).target == PotTarget::Rate);
+    assert(parser.parse("PANEL BUTTON 3 SOUND PING 0 0"));
     assert(parser.parse("PAD 3 1")); assert(parser.parse("PAD 3 0"));
-    assert(store.snapshot().mode == SirenMode::Gunshot);
+    assert(store.snapshot().mode == SirenMode::Syndrum);
     assert(parser.potConfig(2).target == PotTarget::Decay);
     // Taken from where the pot already is, never below the one-shot default.
     assert(store.snapshot().decayMs >= PerformanceConfig::kExtendedDecayMs);
@@ -860,6 +878,15 @@ void testPotsFollowSound() {
     assert(store.snapshot().classicModulation == ClassicModulation::Fast);
     assert(parser.setPhysicalPot(2, 0.5f));
     assert(store.snapshot().classicModulation == ClassicModulation::Medium);
+
+    // LICKSHOT keeps RATE, its cadence, with the same three zones.
+    assert(parser.parse("PANEL BUTTON 1 SOUND LICKSHOT 5 0"));
+    assert(liveLickshot(store.snapshot()));
+    assert(parser.potConfig(2).target == PotTarget::Rate);
+    assert(parser.setPhysicalPot(2, 0.98f));
+    assert(strcmp(parser.overlayTitle(), "RATE") == 0);
+    assert(store.snapshot().classicModulation == ClassicModulation::Fast);
+    assert(parser.modUpTaps());
 
     // Pitch sizes the gunshot instead of doing nothing.
     int16_t shots[2][480];
@@ -905,6 +932,10 @@ void testSonarIsNeverManual() {
         sounding = loud;
     }
     assert(pings >= 3 && pings <= 5);
+    // Nor is the live LICKSHOT, whose Rate is its cadence too.
+    state.mode = SirenMode::Lickshot;
+    state.lickshotArticulation = LickshotArticulation::ShotRoll;
+    assert(effectiveLfoShape(state) != LfoShape::Manual && rateZoneCount(state) == 3);
     // The other voices still go manual on that zone.
     state.mode = SirenMode::Sine1;
     assert(effectiveLfoShape(state) == LfoShape::Manual);
@@ -1413,10 +1444,14 @@ void testClassicControls() {
     assert(classicKeys(parser));
     // BTN1 is a Trigger here, not a configurable sound pad.
     assert(!parser.parse("PAD_CONFIG 1 LICKSHOT 0 0"));
-    // The Trigger voice walks the one sound list of the panel and wraps.
-    for (SirenMode voice : {SirenMode::Sine1, SirenMode::Sine2, SirenMode::Square,
-                            SirenMode::Sonar, SirenMode::Syndrum, SirenMode::Gunshot}) {
+    // The Trigger voice starts on SIREN, walks the one sound list of the
+    // panel and wraps.
+    for (SirenMode voice : {SirenMode::Sine2, SirenMode::Square, SirenMode::Lickshot,
+                            SirenMode::Sonar, SirenMode::Syndrum}) {
         assert(store.snapshot().mode == voice);
+        if (voice == SirenMode::Sine2) assert(strcmp(parser.voiceName(), "SIREN") == 0);
+        if (voice == SirenMode::Lickshot)
+            assert(strcmp(parser.voiceName(), "LICKSHOT") == 0 && liveLickshot(store.snapshot()));
         if (voice == SirenMode::Sonar) assert(strcmp(parser.voiceName(), "SONAR") == 0);
         // The banner names the sound as the keys and the menu do.
         if (voice == SirenMode::Square) assert(strcmp(parser.voiceName(), "TWO TONE") == 0);
@@ -1425,12 +1460,12 @@ void testClassicControls() {
         assert(store.snapshot().lfoDepthOctaves == 1.0f);
         assert(fabsf(store.snapshot().tuneHz - PerformanceConfig::kClassicPitchHz[1]) < .001f);
     }
-    assert(store.snapshot().mode == SirenMode::Sine1);
+    assert(store.snapshot().mode == SirenMode::Sine2);
     stepSound(parser, -1);
-    assert(store.snapshot().mode == SirenMode::Gunshot);
+    assert(store.snapshot().mode == SirenMode::Syndrum);
     assert(store.snapshot().decayMs == PerformanceConfig::kExtendedDecayMs);
     stepSound(parser, 1);
-    assert(store.snapshot().mode == SirenMode::Sine1 && store.snapshot().decayMs == 0.0f);
+    assert(store.snapshot().mode == SirenMode::Sine2 && store.snapshot().decayMs == 0.0f);
     assert(parser.parse("PAD 1 1"));
     assert(store.snapshot().trigger);
     assert(parser.parse("PAD 2 1"));
@@ -1541,12 +1576,15 @@ void testConfigurablePanel() {
     assert(factory.pots[0].target == PotTarget::Pitch);
     assert(factory.pots[0].mode == PotMode::Zones);
     assert(factory.pots[1].target == PotTarget::Rate);
-    // Three sound pads, then the tempo tap that is Mod Up in MANUAL.
+    // Three sound pads (SIREN, TWO TONE, LICKSHOT), then the tempo tap that
+    // is Mod Up in MANUAL.
     for (unsigned i = 0; i < 3; ++i)
         assert(factory.buttons[i].action == ButtonAction::PlaySound);
-    assert(factory.buttons[0].sound == PanelSound::Classic);
-    assert(factory.buttons[1].sound == PanelSound::TwoTone);
-    assert(factory.buttons[2].sound == PanelSound::Gunshot);
+    assert(factory.buttons[0].sound == PanelSound::Classic && factory.buttons[0].variant == 1);
+    assert(factory.buttons[1].sound == PanelSound::TwoTone && factory.buttons[1].variant == 0);
+    assert(factory.buttons[2].sound == PanelSound::Lickshot && factory.buttons[2].variant == 5);
+    assert(strcmp(parser.padVoiceName(1), "SIREN") == 0);
+    assert(strcmp(parser.padVoiceName(3), "LICKSHOT") == 0);
     assert(factory.buttons[3].action == ButtonAction::ModUp);
 
     // A knob applies at once, also after an external parameter change.
@@ -1991,6 +2029,144 @@ void testLickshotArticulations() {
     }
 }
 
+// The factory LICKSHOT pad as the audio task sees it, without queued events.
+ControlState factoryLickshot() {
+    ControlStore store; CommandParser parser(store);
+    assert(parser.parse("PAD 3 1")); assert(parser.parse("PAD 3 0"));
+    ControlState state = store.snapshot();
+    assert(liveLickshot(state));
+    state.activationSequence = 0;
+    state.trigger = state.hold = false;
+    state.echoLevel = 0.0f;
+    state.lfoRateHz = 4.0f;
+    state.masterVolume = 0.8f;
+    return state;
+}
+
+// Renders `ms` milliseconds in 1 ms blocks, after a pad-up pre-roll that
+// settles the smoothed parameters; held(t, state) sets the pad and may
+// change the state at millisecond t.
+template <typename Held>
+std::vector<int16_t> renderLickshot(ControlState state, int ms, Held held) {
+    auto engine = std::make_unique<AudioEngine>(); engine->begin();
+    std::vector<int16_t> out(static_cast<size_t>(ms) * 48);
+    for (int t = 0; t < 100; ++t) engine->render(state, out.data(), 48);
+    for (int t = 0; t < ms; ++t) {
+        state.trigger = held(t, state);
+        engine->render(state, out.data() + t * 48, 48);
+    }
+    return out;
+}
+
+// Start of each hit in ms: the 3 ms peak rises past 40% of the loudest
+// after having fallen under 10% since the previous hit.
+std::vector<int> hitTimesMs(const std::vector<int16_t> &samples) {
+    int loudest = 1;
+    for (int16_t sample : samples) loudest = std::max(loudest, abs(sample));
+    std::vector<int> hits;
+    bool armed = true;
+    for (size_t end = 144; end <= samples.size(); end += 48) {
+        int peak = 0;
+        for (size_t i = end - 144; i < end; ++i) peak = std::max(peak, abs(samples[i]));
+        if (armed && peak > loudest * 0.4f) { hits.push_back(static_cast<int>(end / 48) - 3); armed = false; }
+        if (peak < loudest * 0.1f) armed = true;
+    }
+    return hits;
+}
+
+bool silentFrom(const std::vector<int16_t> &samples, int ms) {
+    for (size_t i = static_cast<size_t>(ms) * 48; i < samples.size(); ++i)
+        if (samples[i] != 0) return false;
+    return true;
+}
+
+void testLiveLickshot() {
+    // Factory pad 3 is LICKSHOT: the #72 starting point, RATE as cadence.
+    ControlStore store; CommandParser parser(store);
+    assert(parser.parse("PAD 3 1")); assert(parser.parse("PAD 3 0"));
+    ControlState live = store.snapshot();
+    assert(live.mode == SirenMode::Lickshot && liveLickshot(live) && strcmp(parser.voiceName(), "LICKSHOT") == 0);
+    assert(live.lickshotLengthMs == PerformanceConfig::kLickshotHitLengthMs &&
+           live.lickshotPunchOctaves == PerformanceConfig::kLickshotHitPunchOctaves &&
+           live.lickshotPitchMs == PerformanceConfig::kLickshotHitPitchMs);
+    assert(parser.potConfig(2).target == PotTarget::Rate && tempoLfoActive(live));
+    // PITCH at MID lands at 310 Hz: audio, overlay and menu say the same.
+    assert(fabsf(voiceTuneHz(live) - 310.0f) < .01f);
+    assert(parser.setPhysicalPot(1, 0.45f));  // Power-on scan: no overlay.
+    assert(parser.setPhysicalPot(1, 0.5f));
+    assert(strcmp(parser.overlayValue(), "MID - 310 Hz") == 0);
+    // Values edited on the pad survive its next press; a new pad applies the voice.
+    assert(parser.parse("SET LICKSHOT_LENGTH_MS 400"));
+    assert(parser.parse("PAD 3 1")); assert(parser.parse("PAD 3 0"));
+    assert(store.snapshot().lickshotLengthMs == 400.0f);
+    assert(parser.parse("PAD 1 1")); assert(parser.parse("PAD 1 0"));
+    assert(parser.parse("PAD 3 1")); assert(parser.parse("PAD 3 0"));
+    assert(store.snapshot().lickshotLengthMs == PerformanceConfig::kLickshotHitLengthMs);
+    // Saved and recalled as LICKSHOT variant 5, a new protocol id.
+    assert(parser.parse("PANEL SAVE 3"));
+    const SoundPatch &patch = parser.panelSettings().patches[2];
+    assert(patch.valid && patch.sound == PanelSound::Lickshot && patch.variant == 5 &&
+           patch.state.lickshotArticulation == LickshotArticulation::ShotRoll);
+    assert(strcmp(parser.padVariantName(3), "SHOT ROLL") == 0);
+    assert(parser.parse("PAD_CONFIG 3 LICKSHOT 5 0") && !parser.parse("PAD_CONFIG 3 LICKSHOT 6 0"));
+    assert(parser.parse("SET LICKSHOT_MODE SHOT"));
+    assert(parser.parse("SET LICKSHOT_MODE SHOT_ROLL") && liveLickshot(store.snapshot()));
+
+    const ControlState state = factoryLickshot();
+    // A 50 ms tap: one hit that starts at once and plays out after the release.
+    const auto tap = renderLickshot(state, 400, [](int t, ControlState &) { return t < 50; });
+    auto hits = hitTimesMs(tap);
+    assert(hits.size() == 1 && hits[0] <= 2);
+    int tail = 0;
+    for (size_t i = 60 * 48; i < 100 * 48; ++i) tail = std::max(tail, abs(tap[i]));
+    assert(tail > 300);
+    assert(silentFrom(tap, 265));
+    const float landing = estimateFrequency(tap.data() + 120 * 48, 100 * 48);
+    assert(landing > 290.0f && landing < 345.0f);
+
+    // Held 620 ms at RATE 4 Hz: hits at 0, 250 and 500 ms, none at 750.
+    const auto press = renderLickshot(state, 1000, [](int t, ControlState &) { return t < 620; });
+    hits = hitTimesMs(press);
+    assert(hits.size() == 3);
+    for (int n = 0; n < 3; ++n) assert(abs(hits[n] - 250 * n) <= 4);
+    assert(silentFrom(press, 765));
+    // With the echo on, the repeats are the same: the voice makes them. The
+    // first return, 360 ms after the first hit, is the echo's.
+    ControlState echo = state;
+    echo.echoLevel = 0.45f; echo.feedback = 0.48f; echo.delayMs = 360.0f;
+    const auto wet = renderLickshot(echo, 1000, [](int t, ControlState &) { return t < 620; });
+    assert(std::equal(wet.begin(), wet.begin() + 355 * 48, press.begin()));
+    assert(!std::equal(wet.begin(), wet.end(), press.begin()) && !silentFrom(wet, 765));
+
+    // A new press in the tail of the last hit starts a new hit at once.
+    const auto again = renderLickshot(state, 400,
+        [](int t, ControlState &) { return t < 30 || (t >= 120 && t < 150); });
+    hits = hitTimesMs(again);
+    assert(hits.size() == 2 && hits[0] <= 2 && abs(hits[1] - 120) <= 4);
+
+    // RATE doubled during the press: the next hits follow it, none after the release.
+    const auto faster = renderLickshot(state, 1100, [](int t, ControlState &s) {
+        if (t == 300) s.lfoRateHz = 8.0f;
+        return t < 700;
+    });
+    hits = hitTimesMs(faster);
+    assert(hits.size() == 5 && abs(hits[1] - 250) <= 4);
+    for (size_t n = 3; n < hits.size(); ++n) assert(abs(hits[n] - hits[n - 1] - 125) <= 6);
+    assert(hits.back() < 700 && silentFrom(faster, hits.back() + 265));
+
+    // Level against the SIREN pad, for listening: printed, not judged.
+    ControlState siren = state;
+    siren.mode = SirenMode::Sine2;
+    siren.lfoShape = LfoShape::Classic;
+    siren.modulationEnabled = true;
+    siren.decayMs = 0.0f;
+    const auto held = renderLickshot(siren, 1000, [](int, ControlState &) { return true; });
+    int sirenPeak = 0, hitPeak = 0;
+    for (int16_t sample : held) sirenPeak = std::max(sirenPeak, abs(sample));
+    for (int16_t sample : tap) hitPeak = std::max(hitPeak, abs(sample));
+    printf("LICKSHOT hit peak %d, SIREN peak %d (master 80%%, no echo)\n", hitPeak, sirenPeak);
+}
+
 void testDryToneAndContour() {
     float highEnergy[3] = {};
     for (int version = 0; version < 3; ++version) {
@@ -2106,11 +2282,12 @@ void testPerformanceMenu() {
     assert(store.snapshot().decayMs > before);
     assert(parser.parse("PAD 1 1")); assert(parser.parse("PAD 1 0"));
     assert(store.snapshot().decayMs > before);
+    // From TWO TONE: LICKSHOT, SONAR, PING.
     go("SOUND"); for (int i = 0; i < 3; ++i) assert(parser.parse("ENCODER_ROTATE NEXT"));
     click();
-    assert(store.snapshot().mode == SirenMode::Gunshot);
+    assert(store.snapshot().mode == SirenMode::Syndrum);
     assert(parser.parse("PAD 1 1")); assert(parser.parse("PAD 1 0"));
-    assert(store.snapshot().mode == SirenMode::Gunshot);
+    assert(store.snapshot().mode == SirenMode::Syndrum);
     assert(parser.parse("PANEL BUTTON 1 ACTION ECHO_CUT"));
     go("BACK"); go("BACK");
     const float depth = store.snapshot().lfoDepthOctaves;
@@ -2571,6 +2748,7 @@ int main() {
     testColoredEchoDecay();
     testDryToneAndContour();
     testLickshotArticulations();
+    testLiveLickshot();
     testTwoTonePitchTrajectories();
     testShortTriggerEvents();
     testClassicAutomaticVoices();
