@@ -128,7 +128,7 @@ IRAM_ATTR void AudioEngine::renderSegment(const ControlState &liveControls, cons
     dryToneHz_.setTarget(controls.dryToneHz);
     contourOctaves_.setTarget(controls.filterContourOctaves);
     dryFilterMix_.setTarget(controls.dryToneHz < 19000.0f || controls.filterContourOctaves != 0.0f ? 1.0f : 0.0f);
-    tuneHz_.setTarget(controls.tuneHz);
+    tuneHz_.setTarget(voiceTuneHz(controls));
     depthOctaves_.setTarget(controls.lfoDepthOctaves);
     rateHz_.setTarget(controls.lfoRateHz);
     const bool echoLoop = controls.echoLoop;
@@ -252,7 +252,10 @@ IRAM_ATTR void AudioEngine::renderSegment(const ControlState &liveControls, cons
             ? lfo_.next(shape, effectiveRate, controls.modUp,
                         controls.modDown, Config::kSampleRate)
             : 0.0f;
-        if (lickshotTransient && articulation == LickshotArticulation::Roll &&
+        // ROLL and the live LICKSHOT repeat at Rate while held; only ROLL
+        // cuts its last hit on release.
+        if (lickshotTransient && (articulation == LickshotArticulation::Roll ||
+                                  articulation == LickshotArticulation::ShotRoll) &&
             (controls.trigger || controls.hold)) {
             lickshotRollPhase_ += rate / Config::kSampleRate;
             if (lickshotRollPhase_ >= 1.0f) {

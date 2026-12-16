@@ -63,8 +63,8 @@ restano attivi: ms/Hz mostrati sono i valori obiettivo, non una misura istantane
 In SYNC la zona MANUAL di un Rate a zone non si applica: il pot sceglie la
 divisione e vale la forma memorizzata. SYNC non abilita una modulazione spenta
 e non sostituisce la forma MANUAL memorizzata: `N/A VOICE` indica che la voce/configurazione non usa quel clock.
-Lo stesso vale per Gunshot, Syndrum, Lickshot Shot/Horn. Lickshot Roll usa
-la divisione per la cadenza dei colpi; il primo colpo conserva la propria
+Lo stesso vale per Gunshot, Syndrum, Lickshot Shot/Horn. Lickshot Roll e il
+LICKSHOT live (SHOT ROLL) usano la divisione per la cadenza dei colpi; il primo colpo conserva la propria
 articolazione al trigger.
 
 Home, overlay, menu e STATUS mostrano BPM/divisioni e valori effettivi tramite

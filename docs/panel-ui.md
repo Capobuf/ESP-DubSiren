@@ -26,9 +26,9 @@ never produces a false acceptance indication.
 | Control | Factory mapping / command |
 |---|---|
 | POT1..POT6 | `POT <1..6> <0..1>`; C++ applies the stored mapping |
-| BTN1 pad SINE 1 | `PAD 1 0|1` |
+| BTN1 pad SIREN | `PAD 1 0|1` |
 | BTN2 pad TWO TONE | `PAD 2 0|1` |
-| BTN3 pad GUNSHOT | `PAD 3 0|1` |
+| BTN3 pad LICKSHOT | `PAD 3 0|1` |
 | BTN4 TAP TEMPO | `PAD 4 0|1`; MOD UP in MANUAL |
 | Encoder turn | `ENCODER_ROTATE PREV|NEXT`; steps the sound of the last pressed pad, or the Trigger voice; the up/down lever while a pad is held |
 | Encoder push | `ENCODER_SWITCH 0|1`; opens Menu on completed click/release; with a held pad locks Hold, while locked a click unlocks |
@@ -36,7 +36,7 @@ never produces a false acceptance indication.
 
 There is one panel layout. The factory mapping is POT1 Pitch (zones), POT2 Rate
 (zones plus MANUAL), POT3-POT6 Echo Level/Time/Feedback/Filter, BTN1-BTN3
-sound pads (SINE 1, TWO TONE, GUNSHOT) and BTN4 Mod Up, which taps the tempo
+sound pads (SIREN, TWO TONE, LICKSHOT) and BTN4 Mod Up, which taps the tempo
 outside MANUAL; every POT target and BTN action, including Trigger, Hold, Echo
 Cut, Echo Loop, Echo Spin and Tap Tempo, is assignable in SETUP. Pitch and Rate can use zones or continuous ranges;
 target-specific curves, validation and formatting live in C++. Every pot
@@ -110,8 +110,8 @@ fixed Tune label. Text sizing is presentation only; the C++ content remains
 authoritative.
 
 At Home, free encoder rotation steps the sound of the last pressed Play Sound
-pad (or the Trigger voice) through the six sounds of the panel: SINE 1, SINE 2,
-TWO TONE, SONAR, PING and GUNSHOT. No outline marks that pad: its key and the
+pad (or the Trigger voice) through the five sounds of the panel: SIREN,
+TWO TONE, LICKSHOT, SONAR and PING. No outline marks that pad: its key and the
 banner show the new name. MENU > SUONO does the same. Depth is edited in the MOD menu or from a pot assigned
 to LFO Depth.
 
@@ -206,7 +206,7 @@ forme diverse da SIREN e MANUAL; le voci che non usano il LFO non mostrano
 queste righe. ECO espone LIVELLO, RITARDO, FEEDBACK, FILTRO, COLORE e LOOP.
 Con un clock in SYNC, RATE e RITARDO diventano DIVISIONE.
 
-I suoni di un pad sono SINE 1, SINE 2, TWO TONE, SONAR, PING e GUNSHOT. I
+I suoni di un pad sono SIREN, TWO TONE, LICKSHOT, SONAR e PING. I
 parametri del suono corrente
 restano al nuovo trigger dello stesso pad; cambiare suono applica i default.
 Decay TAU indica la costante esponenziale, non il tempo al silenzio; a 0

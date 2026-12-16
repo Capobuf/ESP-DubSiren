@@ -18,7 +18,8 @@ enum class SirenMode {
     Count,
 };
 
-enum class LickshotArticulation { Legacy, Shot, Roll, Horn };
+// ShotRoll is the live LICKSHOT: a full hit, repeated at Rate while held.
+enum class LickshotArticulation { Legacy, Shot, Roll, Horn, ShotRoll };
 
 enum class SyndrumWave {
     Sine,
@@ -43,7 +44,7 @@ enum class ClassicPitch { Low, Mid, High };
 enum class ClassicModulation { Slow, Medium, Fast, Manual };
 
 struct SoundState {
-    SirenMode mode = SirenMode::Sine1;
+    SirenMode mode = SirenMode::Sine2;
     float tuneHz = PerformanceConfig::kClassicPitchHz[1];
     LfoShape lfoShape = LfoShape::Classic;
     float lfoRateHz = PerformanceConfig::kClassicRateHz[1];
@@ -99,14 +100,31 @@ struct ControlState : SoundState {
     float masterVolume = 0.50f;
 };
 
+inline bool liveLickshot(const SoundState &state) {
+    return state.mode == SirenMode::Lickshot &&
+           state.lickshotArticulation == LickshotArticulation::ShotRoll;
+}
+
+// Sonar (one ping per cycle) and the live LICKSHOT (one hit per cycle) use
+// Rate as a cadence: they have no MANUAL.
+inline bool rateIsCadence(const SoundState &state) {
+    return state.mode == SirenMode::Sonar || liveLickshot(state);
+}
+
+// The pitch a voice plays for the Pitch value: the live LICKSHOT lands lower.
+inline float voiceTuneHz(const SoundState &state) {
+    return liveLickshot(state) ? state.tuneHz * PerformanceConfig::kLickshotPitchRatio
+                               : state.tuneHz;
+}
+
 // The MANUAL position of a zoned Rate control overrides the stored shape.
 inline LfoShape effectiveLfoShape(const ControlState &state) {
     const LfoShape shape = state.rateZonesActive && !state.tempo.lfoSync &&
            state.classicModulation == ClassicModulation::Manual
         ? LfoShape::Manual : state.lfoShape;
-    // Sonar is its LFO: one ping per cycle. It is never manual; the MANUAL
-    // zone leaves it at the last rate, the stored MANUAL shape becomes SIREN.
-    if (state.mode == SirenMode::Sonar && shape == LfoShape::Manual)
+    // The MANUAL zone leaves a cadence at the last rate; a stored MANUAL
+    // shape becomes SIREN.
+    if (rateIsCadence(state) && shape == LfoShape::Manual)
         return state.lfoShape == LfoShape::Manual ? LfoShape::Classic : state.lfoShape;
     return shape;
 }
@@ -119,7 +137,8 @@ inline bool sirenShape(LfoShape shape) {
 inline bool tempoLfoActive(const ControlState &state) {
     if (state.mode == SirenMode::Gunshot || state.mode == SirenMode::Syndrum) return false;
     if (state.mode == SirenMode::Lickshot && state.lickshotArticulation != LickshotArticulation::Legacy)
-        return state.lickshotArticulation == LickshotArticulation::Roll;
+        return state.lickshotArticulation == LickshotArticulation::Roll ||
+               state.lickshotArticulation == LickshotArticulation::ShotRoll;
     return state.modulationEnabled && state.lfoShape != LfoShape::Manual;
 }
 
@@ -128,10 +147,10 @@ inline const char *pitchName(ClassicPitch pitch) {
     return names[static_cast<unsigned>(pitch)];
 }
 
-// Zones of a zoned Rate control: SLOW, MID, FAST and, except for Sonar that
-// is never manual, MANUAL.
+// Zones of a zoned Rate control: SLOW, MID, FAST and, except for a cadence
+// that is never manual, MANUAL.
 inline int rateZoneCount(const ControlState &state) {
-    return state.mode == SirenMode::Sonar ? 3 : 4;
+    return rateIsCadence(state) ? 3 : 4;
 }
 
 inline const char *rateName(ClassicModulation rate) {
@@ -140,7 +159,7 @@ inline const char *rateName(ClassicModulation rate) {
 }
 
 inline const char *modeName(SirenMode mode) {
-    static const char *names[] = {"SINE 1", "SINE 2", "TEST TONE", "SQUARE",
+    static const char *names[] = {"SINE 1", "SIREN", "TEST TONE", "SQUARE",
         "LICKSHOT", "SONAR", "SYNDRUM", "GUNSHOT", "SAW", "TRIANGLE"};
     return names[static_cast<unsigned>(mode)];
 }

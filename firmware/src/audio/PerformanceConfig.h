@@ -76,6 +76,13 @@ constexpr SirenVoicing kSquareVoicing = {
 constexpr SirenVoicing kLickshotVoicing = {
     5.00f, 0.495f, 0.004f, 1.12f, 0.020f, 0.62f,
 };
+// Live LICKSHOT starting point from the #72 listening tests: it lands at
+// 310 Hz with Pitch at MID, from +2.1 octaves falling with a 39 ms time
+// constant, 260 ms to silence.
+constexpr float kLickshotPitchRatio = 310.0f / kClassicPitchHz[1];
+constexpr float kLickshotHitLengthMs = 260.0f;
+constexpr float kLickshotHitPunchOctaves = 2.1f;
+constexpr float kLickshotHitPitchMs = 39.0f;
 constexpr float kSonarOutputGain = 0.82f;
 constexpr float kSonarPulseDecayMs = 80.0f;
 
