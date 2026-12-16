@@ -10,10 +10,9 @@ button actions and sound options are reached from the encoder and its menu.
 
 The factory layout provides three pitch positions, three automatic rates plus
 manual, momentary/continuous triggering, 50–1000 ms echo, feedback up to
-oscillation, a combined HP/LP filter and temporary wet mute. SINE 1 and SIREN
-(formerly SINE 2) are filtered pulse-derived voices; their names do not imply
-mathematically pure sines. SIREN uses a narrower pulse and a higher filter
-cutoff. TEST TONE is
+oscillation, a combined HP/LP filter and temporary wet mute. SIREN
+(SINE 2 over the protocol) is a filtered pulse-derived voice; its name does
+not imply a mathematically pure sine. TEST TONE is
 gated by the LFO; SQUARE alternates high/low pitch. Manual stops the automatic
 LFO.
 
@@ -119,10 +118,9 @@ the 3 ms bound describes DSP fade time, not total host-to-speaker latency.
 Dynamic Sweep, dry Tone/Contour, Echo Color/Loop/Spin and modulation on/off are honoured for every voice; their defaults leave them
 off (modulation on).
 
-- SINE 1: PolyBLEP pulse with modulation-dependent duty 0.27-0.45,
-  one tracking low-pass, asymmetric saturation and DC blocking; output gain 0.56.
-- SIREN (SINE 2 over the protocol): the same stages with duty 0.19-0.29 and a
-  different tracking cutoff; output gain 0.54. Both voices contain harmonics.
+- SIREN (SINE 2 over the protocol): PolyBLEP pulse with modulation-dependent
+  duty 0.19-0.29, one tracking low-pass, asymmetric saturation and DC
+  blocking; output gain 0.54. The voice contains harmonics.
 - SONAR: sine carrier, gain 0.82, with a decaying ping on every rising
   LFO gate. RATE controls repetition, with one ping per automatic LFO cycle.
   Each ping has an exponential time constant set by LENGTH (factory 80 ms,
@@ -143,10 +141,6 @@ off (modulation on).
   with a 2.5 ms pitch slew; MANUAL switches
   those two targets directly from MOD UP, never from a frozen automatic phase.
   With the other shapes the pitch follows the LFO value and Depth.
-- SAW and TRIANGLE: continuous tonal carriers. SAW is a PolyBLEP ramp to limit
-  the obvious high-frequency aliasing of a naive digital saw; TRIANGLE is a
-  direct continuous triangle with naturally faster harmonic rolloff. Both use
-  DC blocking and the normal pitch/modulation/gate/echo chain.
 - LICKSHOT, PING (Syndrum) and GUNSHOT are described below; Ping and Gunshot
   are one-shots that respond only to a trigger, not to Hold.
 - GUNSHOT: white noise that is full-band at the hit and darkens to a 1.8 kHz
@@ -189,19 +183,19 @@ safety limiter. Echo never controls the dry gate.
 
 ## Voices, pads and encoder
 
-The panel has one list of five sounds, in this order: SIREN, TWO TONE,
-LICKSHOT, SONAR and PING. Selecting a sound applies its defaults: the
+The panel has one list of 9 sounds, in this order: the five live voices
+SIREN, TWO TONE, LICKSHOT, SONAR and PING, then LICKSHOT HORN, PING SQUARE,
+GUNSHOT and TEST TONE. Keys, menu and
+banner use these names. Selecting a sound applies its defaults: the
 sustained ones get the SIREN shape and DECAY 0, Two Tone also Retrigger on,
-the one-shots a 120 ms DECAY. The other families and variants (Sine 1, Saw,
-Triangle, Test Tone, Gunshot, the other Lickshot variants, the Two Tone and
-Ping variants) remain in the DSP and are reachable only over the serial
-protocol.
+the one-shots a 120 ms DECAY. The Two Tone TRIANGLE and SQUARE variants are
+only its LFO shapes: on the panel FORMA gives them, and SAVE PATCH keeps the
+shape.
 
-Le impostazioni salvate non cambiano: un pad SINE 1 o GUNSHOT resta tale,
-con lo stesso nome e lo stesso suono. Sono fuori dalla lista, quindi il primo
-scatto dell'encoder da quel pad, in entrambi i versi, porta alla prima voce,
-SIREN. I nuovi pad di fabbrica valgono dopo RIPRISTINA o senza impostazioni
-salvate.
+Un pad TWO TONE TRIANGLE o SQUARE impostato dal protocollo seriale resta tale
+e il suo tasto si chiama TWO TONE. È fuori dalla lista, quindi il primo scatto
+dell'encoder da quel pad, in entrambi i versi, porta alla prima voce, SIREN.
+I nuovi pad di fabbrica valgono dopo RIPRISTINA o senza impostazioni salvate.
 
 A button assigned to PLAY SOUND is a sound pad with its own sound and optional
 latch. Last pad wins. At Home, free encoder rotation steps the sound of the
@@ -243,19 +237,19 @@ fabbrica 0,62 del pitch); MODULATION 0 esclude la modulazione.
 
 ### Lickshot articolato (#5)
 
-Le varianti 0 SAW DOWN e 1 ASYM DOWN usano la sintesi con LFO.
-Le varianti 2 SHOT, 3 ROLL e 4 HORN sono selezionabili con PAD_CONFIG.
-La variante 5 SHOT ROLL è il LICKSHOT della lista dell'encoder e del pad 3 di
-fabbrica (#72). SHOT termina anche tenendo premuto; ROLL ripete a Rate Hz
-finché gate/Hold sono attivi e rilascia in massimo 3 ms; HORN sostiene senza LFO.
-Il pitch di SHOT/ROLL decade indipendentemente da Rate e dalla durata sonora.
+Le varianti sono due, entrambe nella lista dei suoni del pannello e
+selezionabili anche con PAD_CONFIG. La variante 0 SHOT ROLL è il LICKSHOT
+della lista e del pad 3 di fabbrica (#72): un colpo, che si ripete a Rate Hz
+finché gate/Hold sono attivi. La variante 1 HORN (LICKSHOT HORN) sostiene
+senza LFO. Il pitch del colpo decade indipendentemente da Rate e dalla durata
+sonora.
 
-Comandi: `SET LICKSHOT_MODE LEGACY|SHOT|ROLL|HORN|SHOT_ROLL`,
+Comandi: `SET LICKSHOT_MODE HORN|SHOT_ROLL`,
 `SET LICKSHOT_LENGTH_MS 20..1000`, `SET LICKSHOT_PUNCH_OCT 0..3`,
 `SET LICKSHOT_PITCH_MS 10..300`. Length è il tempo al silenzio, con attacco
 di 2 ms; Punch è la caduta iniziale in ottave; Pitch Ms è la costante di tempo
 della caduta. Default 150 ms, 2 ottave, 70 ms: tarature iniziali da ascoltare.
-Le articolazioni SHOT/ROLL/HORN non usano il LFO per ampiezza/pitch e non azzerano l'echo.
+Le articolazioni non usano il LFO per ampiezza/pitch e non azzerano l'echo.
 HORN resta selezionato al nuovo colpo se richiamato come variante del pad.
 
 Restano da verificare ascolto sul riddim e costo DSP massimo sull'ESP.
@@ -301,12 +295,12 @@ prima, quindi facile da ritrovare; per PING è a fine corsa, tutto a sinistra.
 |---|---|---|---|
 | SIREN (forma SIREN o MANUAL) | RANGE, quanto scende la sirena | 0-6,1 ottave, lineare | 3,06 ottave (0,12 del pitch) |
 | TWO TONE (forma SIREN o MANUAL) | INTERVAL, distanza tra le due note | 0-16,6 semitoni, lineare | 8,28 semitoni (0,62 del pitch) |
-| LICKSHOT SHOT, ROLL, SHOT ROLL | PUNCH, salto di pitch del colpo | 0-4,2 ottave, lineare | 2,1 ottave |
+| LICKSHOT | PUNCH, salto di pitch del colpo | 0-4,2 ottave, lineare | 2,1 ottave |
 | SONAR | LENGTH, durata di ogni impulso | 20-320 ms, logaritmica | 80 ms |
 | PING | SWEEP, caduta o salita del pitch | +2 ottave di caduta a sinistra, piatto al centro, 2 ottave di salita a destra | piatto; il PING di prima, caduta di 2 ottave, è tutto a sinistra |
 
-Con le altre forme del LFO (TRIANGLE, SAW e simili) P3 comanda LFO DEPTH;
-LICKSHOT 0 e 1 seguono la stessa regola. Le voci senza un carattere
+Con le altre forme del LFO (TRIANGLE, SAW e simili) P3 comanda LFO DEPTH.
+Le voci senza un carattere
 (GUNSHOT, TEST TONE, LICKSHOT HORN) mostrano NONE. RANGE, INTERVAL, PUNCH,
 LENGTH e SWEEP si possono anche assegnare a un pot da soli: agiscono solo
 sulla loro voce e con le altre l'overlay mostra STORED - N/A.

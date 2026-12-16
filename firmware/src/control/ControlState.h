@@ -5,7 +5,6 @@
 #include "Tempo.h"
 
 enum class SirenMode {
-    Sine1,
     Sine2,
     TestTone,
     Square,
@@ -13,17 +12,15 @@ enum class SirenMode {
     Sonar,
     Syndrum,
     Gunshot,
-    Saw,
-    Triangle,
     Count,
 };
 
 // ShotRoll is the live LICKSHOT: a full hit, repeated at Rate while held.
-enum class LickshotArticulation { Legacy, Shot, Roll, Horn, ShotRoll };
+// Horn sustains without LFO.
+enum class LickshotArticulation { ShotRoll, Horn };
 
 enum class SyndrumWave {
     Sine,
-    Triangle,
     Square,
 };
 
@@ -49,7 +46,7 @@ struct SoundState {
     LfoShape lfoShape = LfoShape::Classic;
     float lfoRateHz = PerformanceConfig::kClassicRateHz[1];
     float lfoDepthOctaves = 1.0f;
-    LickshotArticulation lickshotArticulation = LickshotArticulation::Legacy;
+    LickshotArticulation lickshotArticulation = LickshotArticulation::ShotRoll;
     float lickshotLengthMs = 150.0f;
     float lickshotPunchOctaves = 2.0f;
     float lickshotPitchMs = 70.0f;
@@ -143,9 +140,7 @@ inline bool sirenShape(LfoShape shape) {
 
 inline bool tempoLfoActive(const ControlState &state) {
     if (state.mode == SirenMode::Gunshot || state.mode == SirenMode::Syndrum) return false;
-    if (state.mode == SirenMode::Lickshot && state.lickshotArticulation != LickshotArticulation::Legacy)
-        return state.lickshotArticulation == LickshotArticulation::Roll ||
-               state.lickshotArticulation == LickshotArticulation::ShotRoll;
+    if (state.mode == SirenMode::Lickshot) return liveLickshot(state);
     // Sonar pings at Rate also with pitch modulation off, and is never manual.
     if (state.mode == SirenMode::Sonar) return true;
     return state.modulationEnabled && state.lfoShape != LfoShape::Manual;
@@ -168,8 +163,8 @@ inline const char *rateName(ClassicModulation rate) {
 }
 
 inline const char *modeName(SirenMode mode) {
-    static const char *names[] = {"SINE 1", "SIREN", "TEST TONE", "SQUARE",
-        "LICKSHOT", "SONAR", "SYNDRUM", "GUNSHOT", "SAW", "TRIANGLE"};
+    static const char *names[] = {"SIREN", "TEST TONE", "SQUARE",
+        "LICKSHOT", "SONAR", "SYNDRUM", "GUNSHOT"};
     return names[static_cast<unsigned>(mode)];
 }
 

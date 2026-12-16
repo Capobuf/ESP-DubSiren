@@ -12,9 +12,9 @@ in attacco e 3 ms in rilascio. Echo Level zero esclude
 completamente il wet. Le voci e la risposta dei controlli hanno una taratura
 di progetto; una corrispondenza sonora con strumenti esterni non è misurata.
 
-L'encoder scorre cinque suoni: Siren, Two Tone, Lickshot, Sonar e Ping
-(Syndrum). Le altre voci del DSP, fra cui Sine 1 e Gunshot, restano
-raggiungibili solo dal protocollo seriale.
+L'encoder scorre i 9 suoni del pannello: prima Siren, Two Tone, Lickshot,
+Sonar e Ping (Syndrum), poi Lickshot Horn, Ping Square, Gunshot e Test Tone.
+Two Tone Triangle e Square si ottengono dalla forma del LFO.
 Dynamic Sweep, forme LFO aggiuntive, Tone/Contour ed Echo Color/Loop/Spin sono
 opzioni dello stesso layout, raggiungibili dal menu; Sonar emette ping
 pulsanti con cadenza regolata da Rate.
