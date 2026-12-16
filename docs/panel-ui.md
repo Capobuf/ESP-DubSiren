@@ -30,18 +30,23 @@ never produces a false acceptance indication.
 | BTN2 pad TWO TONE | `PAD 2 0|1` |
 | BTN3 pad LICKSHOT | `PAD 3 0|1` |
 | BTN4 TAP TEMPO | `PAD 4 0|1`; MOD UP in MANUAL |
-| Encoder turn | `ENCODER_ROTATE PREV|NEXT`; steps the sound of the last pressed pad, or the Trigger voice; the up/down lever while a pad is held |
+| Encoder turn | `ENCODER_ROTATE PREV|NEXT`; steps the sound of the last pressed pad, or the Trigger voice; the RATE lever while a pad is held |
 | Encoder push | `ENCODER_SWITCH 0|1`; opens Menu on completed click/release; with a held pad locks Hold, while locked a click unlocks |
+| Encoder pushed and turned | the echo filter, LP <- FLAT -> HP; the menu does not open |
 | Rear Master | `SET MASTER` |
 
 There is one panel layout. The factory mapping is POT1 Pitch (zones), POT2 Rate
-(zones plus MANUAL), POT3-POT6 Echo Level/Time/Feedback/Filter, BTN1-BTN3
+(zones plus MANUAL), POT3 Character, POT4-POT6 Echo Time/Feedback/Level
+and the echo filter on the pushed encoder (configuration A,
+[controls](controls.md#configurazione-a-72)), BTN1-BTN3
 sound pads (SIREN, TWO TONE, LICKSHOT) and BTN4 Mod Up, which taps the tempo
 outside MANUAL; every POT target and BTN action, including Trigger, Hold, Echo
 Cut, Echo Loop, Echo Spin and Tap Tempo, is assignable in SETUP. Pitch and Rate can use zones or continuous ranges;
 target-specific curves, validation and formatting live in C++. Every pot
 reading applies at once, also after a voice change, a patch recall or a new
-assignment: the knob always owns its value. On PING and GUNSHOT a Rate pot
+assignment: the knob always owns its value. A new pad, sound or patch takes
+the last position of every voice pot already read, from the first hit; the
+echo pots keep their values. On PING and GUNSHOT a Rate pot
 sets Decay instead and its cell reads DECAY ([controls](controls.md)). The first reading of each pot
 after power-on is taken silently, so a Rate pot sitting at SLOW is SLOW from
 the start. Rear Master is fixed and immediately live; turning it shows MASTER
@@ -53,11 +58,13 @@ where its control is: the top row stands for POT1-POT3 above the display, the
 bottom row for POT4-POT6 below it, the middle row is the voice banner and the
 last row stands for the four keys. A pot cell shows only
 the assigned function and a horizontal bar with the current position: one
-segment per zone with zoned Pitch and Rate, centred for the bipolar Echo
-Filter. No number is shown in the cell. A key cell shows its action (for a
+segment per zone with zoned Pitch and Rate, centred for the bipolar
+targets (Echo Filter and the Ping SWEEP). The Character cell shows the
+parameter it drives for the active voice (RANGE, INTERVAL, PUNCH, LENGTH,
+SWEEP, LFO DEPTH, or NONE). No number is shown in the cell. A key cell shows its action (for a
 Play Sound pad its sound), gold while pressed, red while latched
-(Hold, Echo Loop, a pad held on); Tap Tempo shows the BPM. The gold banner, across the whole width, shows the current sound, named as on its key, and USB
-when linked; a moved pot lights its cell and the banner shows the
+(Hold, Echo Loop, a pad held on); Tap Tempo shows the BPM. The gold banner, across the whole width, shows the current sound, named as on its key, USB
+when linked and, outside FLAT, the echo filter in its lower-left corner; a moved pot lights its cell and the banner shows the
 controller's title and value for 1100 ms. Persistence and device errors turn
 the banner red. Labels and values come from the C++ controller; Python does
 not implement a second selector or any DSP.
@@ -67,8 +74,8 @@ sounds, pot functions, button actions and LFO shapes stay as Home shows them.
 The root menu, titled MENU, contains COMANDI, SUONO, MODULAZIONE, ECO, TEMPO,
 ALTRO and INDIETRO. COMANDI is drawn as the Home map instead of a list: the six pot
 cells and the four key cells. The middle row splits in two: about 80% is a
-gold box with the selected control and what it does (`POT 3 - ECHO LEVEL`
-above, `VOLUME DELL'ECO` below), the rest is ESCI, where the encoder sits at
+gold box with the selected control and what it does (`POT 3 - CHARACTER`
+above, `CARATTERE DELLA VOCE` below), the rest is ESCI, where the encoder sits at
 the right of the display.
 Moving a pot or pressing a key (other than BTN4, which is BACK) selects its
 cell; the key does not play and a pot's power-on scan selects nothing. The
@@ -116,12 +123,17 @@ banner show the new name. MENU > SUONO does the same. Depth is edited in the MOD
 to LFO Depth.
 
 Holding a Trigger or Play Sound button while turning the encoder moves a
-three-position lever, DOWN / CENTRE / UP, one detent per position; it springs
-back to the centre when the last playing key is released. Right raises, left
-lowers, with every shape: in MANUAL it is MOD UP / MOD DOWN, with SIREN and the
-other shapes a one-octave bend. The banner shows LEVA and MOD UP, MOD DOWN,
-+1 OTTAVA, -1 OTTAVA or CENTRO. PING and GUNSHOT have no bend: N/A. It never
-changes base Tune.
+three-position lever, one detent per position; it springs back to x1 when the
+last playing key is released. Outside MANUAL it multiplies RATE (or the tempo
+division in SYNC): right x2, left x1/2; the banner shows RATE and x2, x1/2 or
+x1. In MANUAL it stays MOD UP / MOD DOWN, with LEVA and MOD UP, MOD DOWN or
+CENTRO. PING and GUNSHOT have no lever: N/A. It never changes BPM, sound,
+patch, base Tune or the stored RATE. Detents within 400 ms of the last lever
+detent are ignored, so the end of a lever turn does not step the sound.
+
+Turning the encoder while it is pushed, with no pad held, moves the echo
+filter by 0.1 per detent, with end stops; the banner shows ECHO FILTER. The
+turn cancels the click, so the menu does not open on release.
 
 Holding a Trigger or Play Sound button and pushing the encoder, in either
 order, locks the sound on (HOLD): it stays on after the button is released,
@@ -148,7 +160,7 @@ commands keep
 one 25 ms timer per control, flush periodically and send the final position
 on release.
 
-The ESP32 stores schema-6 `PanelSettings` in Preferences/NVS and reports corrupt
+The ESP32 stores schema-8 `PanelSettings` in Preferences/NVS and reports corrupt
 loads and save failures. A layout stored by another schema is discarded at
 load, without migration: factory settings apply. The device is authoritative on
 connection: the PC adopts STATUS and never pushes a mapping or stale local
@@ -231,17 +243,21 @@ sia dalla pagina SUONO, con la stessa attesa di 2 s prima
 della scrittura NVS.
 
 La patch contiene voce/variante, Tune, Rate, Depth, Decay, Sweep, parametri
-Lickshot, Tone/Contour, Syndrum, modulazione e retrigger. Echo e Master
+Lickshot, Tone/Contour, Syndrum, Range della sirena, Interval del Two Tone,
+Length del Sonar, modulazione e retrigger. Al richiamo i pot di voce già
+letti prevalgono sui valori della patch. Echo e Master
 restano globali; Recall non cancella il delay. Gli eventi audio
 catturano l'intero stato sonoro.
 
-Schema 6 (senza le impostazioni del live pitch): un layout salvato con uno schema precedente viene scartato al
+Schema 8 (configurazione A, #72): un layout salvato con uno schema precedente viene scartato al
 caricamento e valgono le impostazioni di fabbrica, con quattro memorie vuote.
+Il primo avvio dopo l'aggiornamento allo schema 8 perde quindi pot, tasti e
+patch salvati.
 Trigger, Hold, latch attivo, Loop e leva non fanno parte della patch.
 
-STATUS include `settings.patches`, quattro vettori numerici versionati di 23
+STATUS include `settings.patches`, quattro vettori numerici versionati di 25
 campi, definiti da `soundPatchValue` in PanelSettings.h. Un ripristino
-usa `PANEL PATCH n <23 valori>` dentro PANEL BEGIN/COMMIT, validando il candidato
+usa `PANEL PATCH n <25 valori>` dentro PANEL BEGIN/COMMIT, validando il candidato
 prima di applicarlo. La persistenza NVS fisica resta da verificare al riavvio.
 
 ## Tap tempo

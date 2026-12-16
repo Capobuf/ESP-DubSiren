@@ -2,7 +2,8 @@
 
 The firmware and the Android app share one panel layout with
 options. The factory layout has three sound pads (SIREN, TWO TONE, LICKSHOT)
-and a tempo tap, with zoned Pitch and Rate; the other sounds, pot targets,
+and a tempo tap, with zoned Pitch and Rate, the voice character on POT3 and
+the echo on POT4-POT6 (configuration A, #72); the other sounds, pot targets,
 button actions and sound options are reached from the encoder and its menu.
 
 ## Functional behavior and calibration
@@ -18,8 +19,9 @@ LFO.
 
 The LFO shapes SIREN and MANUAL use a fixed sweep instead of Depth. Pitch
 follows one level between 0 and 1, linear in Hz:
-`frequency = pitch * (0.12 + 0.88 * level)`. The selected pitch is therefore
-the top of the sweep. With SIREN the level charges for 82% of the cycle and
+`frequency = pitch * (floor + (1 - floor) * level)`, with
+`floor = 2^-RANGE`. The factory RANGE, 3.06 octaves, keeps the former fixed
+floor of 0.12. The selected pitch is therefore the top of the sweep. With SIREN the level charges for 82% of the cycle and
 discharges quickly in the rest, giving a rising sweep with a sharp drop (about
 0.53-0.94 of the selected pitch once settled). Every new Trigger or Hold
 activation restarts the cycle from level 0.15, also with tempo sync, so each
@@ -45,8 +47,8 @@ hardware A/B recording is included, so sonic equivalence is unverified.
 | PITCH LOW / MID / HIGH | 330 / 680 / 1000 Hz (top of the sweep) |
 | RATE SLOW / MID / FAST | 0.70 / 3.00 / 6.50 Hz |
 | RATE MANUAL | automatic phase stopped; Mod Up pulls the pitch up, release lets it sink |
-| SIREN / MANUAL sweep | fixed, down to 0.12 of the selected pitch at most |
-| SQUARE interval (SIREN / MANUAL) | selected pitch and 0.62 of it |
+| SIREN / MANUAL sweep | down to RANGE octaves below the selected pitch at most (factory 3.06, that is 0.12 of it) |
+| SQUARE interval (SIREN / MANUAL) | selected pitch and INTERVAL semitones below it (factory 8.28, that is 0.62 of it) |
 
 Pitch, rate, depth and harmonic balance are project calibration values.
 Their suitability for performance still requires level-matched listening.
@@ -60,21 +62,23 @@ Musical calibration, voice defaults and DSP safety constants live in
 |---|---|
 | POT1 | PITCH: three approximately equal zones, LOW / MID / HIGH |
 | POT2 | RATE: four approximately equal zones, SLOW / MID / FAST / MANUAL |
-| POT3 | ECHO LEVEL: wet gain, 0-100% |
+| POT3 | CHARACTER: the character of the voice, see [Configurazione A](#configurazione-a-72) |
 | POT4 | ECHO TIME: 50-1000 ms, logarithmic travel (midpoint about 224 ms) |
 | POT5 | ECHO FEEDBACK: 0-1.05, protected feedback |
-| POT6 | ECHO FILTER: LP <- FLAT -> HP |
+| POT6 | ECHO LEVEL: wet gain, 0-100% |
 | BTN1 | sound pad, SIREN |
 | BTN2 | sound pad, TWO TONE |
 | BTN3 | sound pad, LICKSHOT |
 | BTN4 | TAP TEMPO: a free echo follows the tapped tempo ([tempo](tempo.md)). In MANUAL it is MOD UP: pitch up while held and slow fall after release. BACK while the menu is open |
-| Encoder | previous/next sound of the last pressed pad, one step per detent, wraps; with a pad held, the up/down lever |
+| Encoder | previous/next sound of the last pressed pad, one step per detent, wraps; with a pad held, the RATE lever x1/2 / x1 / x2 |
 | Encoder push | MENU; together with a held pad it locks the sound on (HOLD); while locked, one click unlocks |
+| Encoder pushed and turned | ECHO FILTER: LP <- FLAT -> HP, without opening the menu |
 | Rear MASTER | final output gain |
 
 MENU > COMANDI reassigns every pot and button. A pot takes NONE, PITCH, RATE, LFO DEPTH,
-ECHO LEVEL, ECHO TIME, ECHO FEEDBACK, ECHO FILTER, DECAY, SWEEP AMOUNT or SWEEP
-TIME; Pitch and Rate choose between ZONES and CONTINUOUS (factory continuous
+ECHO LEVEL, ECHO TIME, ECHO FEEDBACK, ECHO FILTER, DECAY, SWEEP AMOUNT, SWEEP
+TIME, CHARACTER, RANGE, INTERVAL, PUNCH, LENGTH or SWEEP (the Ping sweep);
+Pitch and Rate choose between ZONES and CONTINUOUS (factory continuous
 ranges 80-1600 Hz and 0.15-20 Hz). A button takes NONE, TRIGGER, PLAY SOUND,
 HOLD, MOD UP, MOD DOWN, ECHO CUT, ECHO LOOP, ECHO SPIN or TAP TEMPO.
 
@@ -90,6 +94,14 @@ the wet HP/LP processing after a short transition. On the left, LP moves
 logarithmically from 16 kHz to 400 Hz (HP 60 Hz); on the right, HP moves from
 60 Hz to 4 kHz (LP 16 kHz). These are project values. Direct HPF/LPF commands
 remain available for development and leave the FLAT bypass.
+
+In the factory layout no pot drives the filter: turn the encoder while it is
+pushed, without a pad held. Each detent moves the filter by 0.1 (right towards
+HP, left towards LP) and stops at the ends; ten detents from FLAT reach either
+end. The first detent cancels the click, so releasing the encoder does not open
+the menu. The banner shows ECHO FILTER and its value while it moves; at Home,
+outside FLAT, the value stays in small type in the lower-left corner of the
+banner, under the sound name.
 
 ## Generator timing and voices
 
@@ -113,7 +125,8 @@ off (modulation on).
   different tracking cutoff; output gain 0.54. Both voices contain harmonics.
 - SONAR: sine carrier, gain 0.82, with a decaying ping on every rising
   LFO gate. RATE controls repetition, with one ping per automatic LFO cycle.
-  Each ping has an internal 80 ms exponential time constant, a 2 ms attack and
+  Each ping has an exponential time constant set by LENGTH (factory 80 ms,
+  20-320 ms), a 2 ms attack and
   a gate closing over 3 ms at the end of the active half-cycle, leaving silent
   gaps even while HOLD is active. Pitch modulation still applies (the fixed
   sweep with SIREN, DEPTH with the other shapes); disabling pitch modulation
@@ -126,7 +139,8 @@ off (modulation on).
 - TEST TONE: fixed base-pitch sine beep; half-cycle automatic gate with the
   same 2/3 ms anti-click ramp. MANUAL gates the beep directly from MOD UP.
 - SQUARE: PolyBLEP/one-pole voicing. With SIREN the LFO gate switches between
-  the selected pitch and 0.62 of it, with a 2.5 ms pitch slew; MANUAL switches
+  the selected pitch and INTERVAL semitones below it (factory 0.62 of it),
+  with a 2.5 ms pitch slew; MANUAL switches
   those two targets directly from MOD UP, never from a frozen automatic phase.
   With the other shapes the pitch follows the LFO value and Depth.
 - SAW and TRIANGLE: continuous tonal carriers. SAW is a PolyBLEP ramp to limit
@@ -146,7 +160,7 @@ On the one-shots (PING and GUNSHOT) a pot assigned to RATE has no LFO to
 drive, so it sets DECAY instead, from 120 to 1500 ms, and its cell at Home
 reads DECAY. The assignment itself does not change. When the sound changes,
 such a pot applies its current position to its new function, so the knob
-always owns its value; a recalled patch keeps its own values.
+always owns its value (see [Configurazione A](#configurazione-a-72)).
 
 MANUAL does not advance the automatic LFO.
 Stored pot zones keep earlier pitch and rate values until Reset Defaults.
@@ -205,12 +219,16 @@ A button assigned to HOLD toggles the same state; it turns red itself, with no
 padlock on a sound key, and an encoder click releases it too.
 
 Holding a Trigger or Play Sound button while turning the encoder moves a
-three-position lever, DOWN / CENTRE / UP, one detent per position; it springs
-back to the centre when the last playing key is released. Right raises, left
-lowers, with every shape: in MANUAL it is MOD UP / MOD DOWN, with SIREN and the
-other shapes a one-octave bend. The banner shows LEVA and MOD UP, MOD DOWN,
-+1 OTTAVA, -1 OTTAVA or CENTRO. PING and GUNSHOT have no bend: N/A. It never
-changes base Tune.
+three-position lever, one detent per position; it springs back to the centre
+when the last playing key is released. Outside MANUAL it is a momentary RATE
+multiplier: right x2, left x1/2, centre x1. In SYNC it doubles or halves the
+tempo division in the same way. The banner shows RATE and x2, x1/2 or x1. It
+never changes BPM, sound, patch, base Tune or the stored RATE, and it returns
+to x1 on release. In MANUAL it stays the pitch lever, MOD UP / MOD DOWN: the
+banner shows LEVA and MOD UP, MOD DOWN or CENTRO. PING and GUNSHOT have no
+lever: N/A. Detents that follow the last lever detent by less than 400 ms,
+also after the pad is released, are ignored, so the end of a lever turn does
+not step the sound.
 Depth is edited in the MOD menu or assigned to a pot.
 Tone/Contour, articulation, Color and tempo controls are available through the
 shared encoder menu and protocol.
@@ -220,8 +238,8 @@ shared encoder menu and protocol.
 Le varianti Triangle e Square modulano il pitch con il valore continuo del LFO
 scelto: Rate e Depth mantengono cadenza ed escursione nominale. Il carrier
 resta quadrato. La variante Siren e la forma Manual commutano invece i due
-livelli discreti (pitch selezionato e 0,62 del pitch); MODULATION 0 esclude la
-modulazione.
+livelli discreti (pitch selezionato e la nota INTERVAL semitoni sotto, di
+fabbrica 0,62 del pitch); MODULATION 0 esclude la modulazione.
 
 ### Lickshot articolato (#5)
 
@@ -259,6 +277,50 @@ e menu SUONO mostrano gli Hz suonati. RATE resta RATE, la cadenza: con il pot
 a zone ha SLOW, MID e FAST su tutta la corsa, senza MANUAL, come SONAR. In
 SYNC segue la divisione del LFO. La taratura numerica resta da verificare
 all'ascolto.
+
+### Configurazione A (#72)
+
+Pannello di fabbrica: la fila alta suona la voce, la bassa l'eco.
+
+| Pot | Funzione |
+|---|---|
+| P1 | PITCH a zone |
+| P2 | RATE a zone |
+| P3 | CHARACTER: il carattere della voce, diverso per ogni suono |
+| P4 | ECHO TIME |
+| P5 | ECHO FEEDBACK |
+| P6 | ECHO LEVEL |
+
+Il filtro dell'eco passa sull'encoder premuto e girato (vedi sopra).
+
+CHARACTER non ha un valore suo: comanda il parametro della voce attiva e la
+cella di P3 alla Home ne mostra il nome. Al centro della corsa c'è il suono di
+prima, quindi facile da ritrovare; per PING è a fine corsa, tutto a sinistra.
+
+| Voce | P3 | Corsa | Centro |
+|---|---|---|---|
+| SIREN (forma SIREN o MANUAL) | RANGE, quanto scende la sirena | 0-6,1 ottave, lineare | 3,06 ottave (0,12 del pitch) |
+| TWO TONE (forma SIREN o MANUAL) | INTERVAL, distanza tra le due note | 0-16,6 semitoni, lineare | 8,28 semitoni (0,62 del pitch) |
+| LICKSHOT SHOT, ROLL, SHOT ROLL | PUNCH, salto di pitch del colpo | 0-4,2 ottave, lineare | 2,1 ottave |
+| SONAR | LENGTH, durata di ogni impulso | 20-320 ms, logaritmica | 80 ms |
+| PING | SWEEP, caduta o salita del pitch | +2 ottave di caduta a sinistra, piatto al centro, 2 ottave di salita a destra | piatto; il PING di prima, caduta di 2 ottave, è tutto a sinistra |
+
+Con le altre forme del LFO (TRIANGLE, SAW e simili) P3 comanda LFO DEPTH;
+LICKSHOT 0 e 1 seguono la stessa regola. Le voci senza un carattere
+(GUNSHOT, TEST TONE, LICKSHOT HORN) mostrano NONE. RANGE, INTERVAL, PUNCH,
+LENGTH e SWEEP si possono anche assegnare a un pot da soli: agiscono solo
+sulla loro voce e con le altre l'overlay mostra STORED - N/A.
+
+La posizione fisica dei pot prevale. Al cambio di pad, di suono o di variante,
+al richiamo di una patch e all'accensione, ogni pot di voce già letto (PITCH,
+RATE, CHARACTER e gli altri, non quelli dell'eco) applica la sua posizione,
+già dal primo colpo. Il resto della patch resta quello salvato. I pot
+dell'eco tengono il loro valore anche se il suono cambia. Al passaggio FREE /
+SYNC, del LFO o dell'eco, RATE o ECHO TIME riprendono la posizione del pot.
+
+Il cambio di layout porta lo schema delle impostazioni a 8: al primo avvio
+dopo l'aggiornamento il firmware e l'app scartano le impostazioni salvate
+(pot, tasti e le quattro patch) e partono dalla configurazione A di fabbrica.
 
 ### Tone e Contour dry (#8)
 

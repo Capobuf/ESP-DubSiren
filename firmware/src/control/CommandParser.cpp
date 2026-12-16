@@ -459,7 +459,10 @@ bool CommandParser::parsePotTargetName(const char *text, PotTarget &target) {
         {"ECHO_FEEDBACK", PotTarget::EchoFeedback},
         {"ECHO_FILTER", PotTarget::EchoFilter}, {"DECAY", PotTarget::Decay},
         {"SWEEP_AMOUNT", PotTarget::SweepAmount},
-        {"SWEEP_TIME", PotTarget::SweepTime},
+        {"SWEEP_TIME", PotTarget::SweepTime}, {"CHARACTER", PotTarget::Character},
+        {"RANGE", PotTarget::Range}, {"INTERVAL", PotTarget::Interval},
+        {"PUNCH", PotTarget::Punch}, {"LENGTH", PotTarget::Length},
+        {"SWEEP", PotTarget::DrumSweep},
     };
     for (const Entry &entry : entries) {
         if (strcmp(text, entry.name) == 0) {

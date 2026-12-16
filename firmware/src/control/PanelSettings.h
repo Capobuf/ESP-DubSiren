@@ -19,6 +19,13 @@ enum class PotTarget : uint8_t {
     Decay,
     SweepAmount,
     SweepTime,
+    // P3 of configuration A: the character of the voice, one of the five below.
+    Character,
+    Range,
+    Interval,
+    Punch,
+    Length,
+    DrumSweep,
     Count,
 };
 
@@ -76,7 +83,7 @@ struct SoundPatch {
 
 // One panel layout: older stored schemas are discarded, not migrated.
 struct PanelSettings {
-    static constexpr uint16_t kSchemaVersion = 7;
+    static constexpr uint16_t kSchemaVersion = 8;
     uint16_t schemaVersion = kSchemaVersion;
     PotConfig pots[6];
     ButtonConfig buttons[4];
@@ -107,6 +114,23 @@ inline const TargetDescriptor *targetDescriptor(PotTarget target) {
          MappingType::Linear, false, "%.0f%%", 100.0f},
         {PotTarget::SweepTime, "SWEEP TIME", 50.0f, 3000.0f, 50.0f, 3000.0f,
          MappingType::Power, false, "%.0f ms", 1.0f},
+        {PotTarget::Character, "CHARACTER", 0.0f, 1.0f, 0.0f, 1.0f,
+         MappingType::Linear, false, "%.2f", 1.0f},
+        {PotTarget::Range, "RANGE", 0.0f, PerformanceConfig::kSirenRangeMaxOctaves,
+         0.0f, PerformanceConfig::kSirenRangeMaxOctaves,
+         MappingType::Linear, false, "%.1f oct", 1.0f},
+        {PotTarget::Interval, "INTERVAL", 0.0f, PerformanceConfig::kTwoToneIntervalMaxSemitones,
+         0.0f, PerformanceConfig::kTwoToneIntervalMaxSemitones,
+         MappingType::Linear, false, "%.1f st", 1.0f},
+        {PotTarget::Punch, "PUNCH", 0.0f, PerformanceConfig::kLickshotPunchMaxOctaves,
+         0.0f, PerformanceConfig::kLickshotPunchMaxOctaves,
+         MappingType::Linear, false, "%.1f oct", 1.0f},
+        {PotTarget::Length, "LENGTH", PerformanceConfig::kSonarPulseMinMs,
+         PerformanceConfig::kSonarPulseMaxMs, PerformanceConfig::kSonarPulseMinMs,
+         PerformanceConfig::kSonarPulseMaxMs, MappingType::Logarithmic, false, "%.0f ms", 1.0f},
+        // Left a fall from above, flat at the centre, right a rise from below.
+        {PotTarget::DrumSweep, "SWEEP", -4.0f, 4.0f, -2.0f, 2.0f,
+         MappingType::Bipolar, false, "%+.1f oct", 1.0f},
     };
     const unsigned index = static_cast<unsigned>(target);
     return index < static_cast<unsigned>(PotTarget::Count)
@@ -224,11 +248,18 @@ inline bool validateSoundPatch(const SoundPatch &patch) {
     if (!isfinite(s.sweepMs) || s.sweepMs < 50.0f || s.sweepMs > 3000.0f) return false;
     if (!isfinite(s.syndrumSweepOctaves) || s.syndrumSweepOctaves < -4.0f || s.syndrumSweepOctaves > 4.0f) return false;
     if (!isfinite(s.lickshotLengthMs) || s.lickshotLengthMs < 20.0f || s.lickshotLengthMs > 1000.0f) return false;
-    if (!isfinite(s.lickshotPunchOctaves) || s.lickshotPunchOctaves < 0.0f || s.lickshotPunchOctaves > 3.0f) return false;
+    if (!isfinite(s.lickshotPunchOctaves) || s.lickshotPunchOctaves < 0.0f ||
+        s.lickshotPunchOctaves > PerformanceConfig::kLickshotPunchMaxOctaves) return false;
     if (!isfinite(s.lickshotPitchMs) || s.lickshotPitchMs < 10.0f || s.lickshotPitchMs > 300.0f) return false;
     if (!isfinite(s.dryToneHz) || s.dryToneHz < 200.0f || s.dryToneHz > 19000.0f) return false;
     if (!isfinite(s.filterContourOctaves) || s.filterContourOctaves < -4.0f || s.filterContourOctaves > 4.0f) return false;
     if (!isfinite(s.filterContourMs) || s.filterContourMs < 10.0f || s.filterContourMs > 3000.0f) return false;
+    if (!isfinite(s.sirenRangeOctaves) || s.sirenRangeOctaves < 0.0f ||
+        s.sirenRangeOctaves > PerformanceConfig::kSirenRangeMaxOctaves) return false;
+    if (!isfinite(s.twoToneIntervalSemitones) || s.twoToneIntervalSemitones < 0.0f ||
+        s.twoToneIntervalSemitones > PerformanceConfig::kTwoToneIntervalMaxSemitones) return false;
+    if (!isfinite(s.sonarPulseMs) || s.sonarPulseMs < PerformanceConfig::kSonarPulseMinMs ||
+        s.sonarPulseMs > PerformanceConfig::kSonarPulseMaxMs) return false;
     return true;
 }
 
@@ -262,10 +293,12 @@ inline PanelSettings factoryPanelSettings() {
         settings.pots[0].zones[index] = PerformanceConfig::kClassicPitchHz[index];
         settings.pots[1].zones[index] = PerformanceConfig::kClassicRateHz[index];
     }
-    settings.pots[2] = continuousPot(PotTarget::EchoLevel);
+    // Configuration A (#72): the top row plays the voice, the bottom row the
+    // echo; the echo filter is on the encoder, pushed and turned.
+    settings.pots[2] = continuousPot(PotTarget::Character);
     settings.pots[3] = continuousPot(PotTarget::EchoTime);
     settings.pots[4] = continuousPot(PotTarget::EchoFeedback);
-    settings.pots[5] = continuousPot(PotTarget::EchoFilter);
+    settings.pots[5] = continuousPot(PotTarget::EchoLevel);
     // Three sound pads (SIREN, TWO TONE, LICKSHOT); the last key taps the
     // tempo, Mod Up in MANUAL.
     for (unsigned index = 0; index < 3; ++index)
@@ -278,7 +311,7 @@ inline PanelSettings factoryPanelSettings() {
     return settings;
 }
 
-constexpr unsigned kSoundPatchValueCount = 22;
+constexpr unsigned kSoundPatchValueCount = 25;
 inline float soundPatchValue(const SoundPatch &patch, unsigned index) {
     switch (index) {
         case 0: return static_cast<float>(patch.valid);
@@ -303,6 +336,9 @@ inline float soundPatchValue(const SoundPatch &patch, unsigned index) {
         case 19: return static_cast<float>(patch.state.dryToneHz);
         case 20: return static_cast<float>(patch.state.filterContourOctaves);
         case 21: return static_cast<float>(patch.state.filterContourMs);
+        case 22: return patch.state.sirenRangeOctaves;
+        case 23: return patch.state.twoToneIntervalSemitones;
+        case 24: return patch.state.sonarPulseMs;
         default: return 0;
     }
 }
@@ -334,6 +370,9 @@ inline void setSoundPatchValue(SoundPatch &patch, unsigned index, float value) {
         case 19: s.dryToneHz = value; break;
         case 20: s.filterContourOctaves = value; break;
         case 21: s.filterContourMs = value; break;
+        case 22: s.sirenRangeOctaves = value; break;
+        case 23: s.twoToneIntervalSemitones = value; break;
+        case 24: s.sonarPulseMs = value; break;
         default: break;
     }
 }

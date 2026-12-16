@@ -228,8 +228,8 @@ void PanelDisplay::drawBar(unsigned pot, int16_t x, int16_t y, int16_t w,
     }
     const float value = controller_.potValueNormalized(pot);
     canvas_->fillRect(x, y, w, h, off);
-    if (config.target == PotTarget::EchoFilter) {
-        // Bipolar: LP left of the centre, HP right of it.
+    if (targetDescriptor(config.target)->mapping == MappingType::Bipolar) {
+        // Bipolar (echo filter, drum sweep): lit from the centre outwards.
         const int16_t middle = x + w / 2;
         const int16_t level = x + static_cast<int16_t>(value * w + 0.5f);
         canvas_->fillRect(level < middle ? level : middle, y, abs(level - middle) + 1, h, on);
@@ -270,6 +270,11 @@ void PanelDisplay::drawBanner(const ControlState &state, bool linked) {
          y + (kRowH + capHeight(font)) / 2, line, font, kInk);
     if (linked) text(kBannerX + kBannerW - 6 - textWidth("USB", kSmall), y + kRowH - 4,
                      "USB", kSmall, kInk);
+    // The echo filter has no pot in configuration A: shown here unless FLAT.
+    if (!state.echoFilterFlat) {
+        controller_.formatCurrentValue(PotTarget::EchoFilter, line, sizeof(line));
+        text(kBannerX + 6, y + kRowH - 4, line, kSmall, kInk);
+    }
 }
 
 void PanelDisplay::drawKey(unsigned button, int16_t x, int16_t y,

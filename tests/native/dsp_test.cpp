@@ -4,11 +4,13 @@
 #endif
 #include <algorithm>
 #include <assert.h>
+#include <chrono>
 #include <math.h>
 #include <memory>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <thread>
 #include <vector>
 
 #include "audio/AudioEngine.h"
@@ -518,8 +520,8 @@ void testPanelDisplayState() {
     assert(parser.parse("POT 3 0.2"));  // Power-on scan: not a gesture.
     assert(parser.mapControl() == 1);
     assert(parser.parse("POT 3 0.4"));
-    assert(parser.mapControl() == 3 && is(parser.menuTitle(), "POT 3 - ECHO LEVEL"));
-    assert(is(parser.menuFooter(), "VOLUME DELL'ECO"));
+    assert(parser.mapControl() == 3 && is(parser.menuTitle(), "POT 3 - CHARACTER"));
+    assert(is(parser.menuFooter(), "CARATTERE DELLA VOCE"));
     assert(parser.parse("POT 4 0.4"));  // Its power-on scan selects nothing.
     assert(parser.mapControl() == 3);
     assert(parser.parse("POT 4 0.5"));
@@ -640,16 +642,26 @@ void testExtendedEncoderGestures() {
     assert(parser.parse("PAD 1 1"));
     const unsigned variant = parser.padVariant(1);
     const unsigned settingsRevision = parser.panelSettingsRevision();
-    // A held key turns the encoder into a lever: with SIREN, one octave up.
+    const float rate = store.snapshot().lfoRateHz;
+    // A held key turns the encoder into a lever on the cadence (#72): x2 with
+    // SIREN, never a bend, a new Rate or another voice.
     assert(parser.parse("ENCODER_ROTATE NEXT"));
     assert(parser.padVariant(1) == variant);
-    assert(store.snapshot().modUp && !store.snapshot().modDown);
+    assert(store.snapshot().rateScale == 2.0f && store.snapshot().lfoRateHz == rate);
+    assert(!store.snapshot().modUp && !store.snapshot().modDown);
     assert(parser.panelSettingsRevision() == settingsRevision);
-    assert(strcmp(parser.overlayTitle(), "LEVA") == 0);
-    assert(strcmp(parser.overlayValue(), "+1 OTTAVA") == 0);
+    assert(strcmp(parser.overlayTitle(), "RATE") == 0);
+    assert(strcmp(parser.overlayValue(), "x2") == 0);
+    // A logical end stop: one more detent stays at x2.
+    assert(parser.parse("ENCODER_ROTATE NEXT"));
+    assert(store.snapshot().rateScale == 2.0f);
     assert(parser.parse("PAD 1 0"));
-    assert(!store.snapshot().modUp);
-    // With no key held the rotation steps the sound instead.
+    assert(store.snapshot().rateScale == 1.0f && store.snapshot().lfoRateHz == rate);
+    // Detents still coming from that turn after the release step nothing...
+    assert(parser.parse("ENCODER_ROTATE NEXT"));
+    assert(parser.padVariant(1) == variant);
+    // ...a turn after a pause steps the sound.
+    std::this_thread::sleep_for(std::chrono::milliseconds(450));
     assert(parser.parse("ENCODER_ROTATE NEXT"));
     assert(strcmp(parser.padVoiceName(1), "TWO TONE") == 0);
 
@@ -657,14 +669,15 @@ void testExtendedEncoderGestures() {
     assert(parser.parse("PANEL BUTTON 1 SOUND CLASSIC 0 1"));
     assert(store.snapshot().hold);
     assert(parser.parse("ENCODER_ROTATE NEXT"));
-    assert(parser.padVariant(1) == 1 && !store.snapshot().modUp);
+    assert(parser.padVariant(1) == 1 && store.snapshot().rateScale == 1.0f);
 
     // Other sound buttons have the lever too.
     assert(parser.parse("PAD 2 1"));
     assert(parser.parse("ENCODER_ROTATE PREV"));
-    assert(store.snapshot().modDown && !store.snapshot().modUp);
+    assert(store.snapshot().rateScale == 0.5f && !store.snapshot().modDown);
+    assert(strcmp(parser.overlayValue(), "x1/2") == 0);
     assert(parser.parse("PAD 2 0"));
-    assert(!store.snapshot().modDown);
+    assert(store.snapshot().rateScale == 1.0f);
 }
 
 void testDynamicSweep() {
@@ -2313,13 +2326,17 @@ void testPadMemories() {
     assert(restored.applyPanelSettings(saved));
     assert(padLayout(restored));
     assert(!reboot.snapshot().trigger && !reboot.snapshot().hold && !reboot.snapshot().echoLoop);
-    // Power-on scan of POT1; each recall below still restores its patch.
+    // Before POT1 is read, a recall restores the saved pitch too.
+    assert(restored.parse("PANEL RECALL 2"));
+    assert(reboot.snapshot().tuneHz == 440);
+    // After its power-on scan the knob prevails on the pitch (#72); each recall
+    // still restores what no knob governs.
     assert(restored.parse("POT 1 0.5"));
     assert(restored.parse("SET ECHO_LEVEL 0.7")); assert(restored.parse("SET MASTER 0.3"));
     for (unsigned pad = 1; pad <= 4; ++pad) {
         char command[64]; snprintf(command, sizeof(command), "PANEL RECALL %u", pad);
         assert(restored.parse(command));
-        assert(reboot.snapshot().tuneHz == pad * 220);
+        assert(fabsf(reboot.snapshot().tuneHz - (pad == 1 ? 80.0f * sqrtf(20.0f) : 80.0f)) < 0.01f);
         assert(reboot.snapshot().decayMs == pad * 150);
         snprintf(command, sizeof(command), "PAD %u 1", pad); assert(restored.parse(command));
         assert(reboot.snapshot().decayMs == pad * 150);
@@ -2418,9 +2435,9 @@ void testPanelValidationAndCancelledClicks() {
     assert(strcmp(parser.displayModeName(), "MENU") == 0);
     // The power-on reading is silent; the next movement shows in the footer.
     // Until then the footer describes the selected row.
-    assert(parser.parse("POT 3 0.5"));
+    assert(parser.parse("POT 6 0.5"));
     assert(strcmp(parser.menuFooter(), "ASSEGNA POT E TASTI") == 0);
-    assert(parser.parse("POT 3 0"));
+    assert(parser.parse("POT 6 0"));
     assert(strstr(parser.menuFooter(), "ECHO LEVEL") != nullptr);
     assert(parser.parse("ENCODER_ROTATE NEXT"));
     assert(strcmp(parser.menuFooter(), "SUONO E SUOI PARAMETRI") == 0);
@@ -2651,7 +2668,8 @@ void testTempoControls() {
     assert(store.snapshot().tempo.lfoDivision == TempoDivision::TripletEighth);
     assert(parser.parse("TEMPO ECHO FREE"));
     assert(store.snapshot().tempo.lfoSync);
-    assert(store.snapshot().delayMs == 250);
+    // Back to FREE the knob prevails: Time is where pot 4 stands (#72).
+    assert(fabsf(store.snapshot().delayMs - 50.0f * powf(20.0f, 0.24f)) < 0.01f);
     assert(parser.parse("POT 4 1"));
     assert(store.snapshot().delayMs == 1000);
     assert(parser.parse("SET DELAY_MS 375"));
@@ -2734,7 +2752,330 @@ void testTempoAudioContinuity() {
     }
 }
 
+// Configuration A (#72): P1 PITCH, P2 RATE, P3 the character of the voice;
+// P4 TIME, P5 FEEDBACK, P6 ECHO LEVEL, global; the echo filter on the encoder.
+void testConfigurationA() {
+    const PanelSettings factory = factoryPanelSettings();
+    const PotTarget layout[] = {PotTarget::Pitch, PotTarget::Rate, PotTarget::Character,
+        PotTarget::EchoTime, PotTarget::EchoFeedback, PotTarget::EchoLevel};
+    for (unsigned i = 0; i < 6; ++i) assert(factory.pots[i].target == layout[i]);
+    assert(factory.schemaVersion == 8 && kSoundPatchValueCount == 25);
+
+    // P3 at the centre plays every voice as before; PING SWEEP is flat there
+    // and at its factory +2 octaves fully left.
+    struct Case { const char *config; PotTarget target; float centre; float left; };
+    const Case cases[] = {
+        {"PAD_CONFIG 1 SIREN 1 0", PotTarget::Range, PerformanceConfig::kSirenRangeOctaves, 0.0f},
+        {"PAD_CONFIG 1 TWO_TONE 0 0", PotTarget::Interval, PerformanceConfig::kTwoToneIntervalSemitones, 0.0f},
+        {"PAD_CONFIG 1 LICKSHOT 5 0", PotTarget::Punch, PerformanceConfig::kLickshotHitPunchOctaves, 0.0f},
+        {"PAD_CONFIG 1 SIREN 2 0", PotTarget::Length, PerformanceConfig::kSonarPulseDecayMs, 20.0f},
+        {"PAD_CONFIG 1 PING 0 0", PotTarget::DrumSweep, 0.0f, 2.0f},
+    };
+    ControlStore store; CommandParser parser(store);
+    assert(parser.setPhysicalPot(3, 0.5f));
+    auto character = [&](PotTarget target) {
+        const ControlState state = store.snapshot();
+        switch (target) {
+            case PotTarget::Range: return state.sirenRangeOctaves;
+            case PotTarget::Interval: return state.twoToneIntervalSemitones;
+            case PotTarget::Punch: return state.lickshotPunchOctaves;
+            case PotTarget::Length: return state.sonarPulseMs;
+            default: return state.syndrumSweepOctaves;
+        }
+    };
+    for (const Case &voice : cases) {
+        assert(parser.parse(voice.config));
+        assert(parser.parse("PAD 1 1")); assert(parser.parse("PAD 1 0"));
+        assert(parser.potConfig(3).target == voice.target);
+        assert(fabsf(character(voice.target) - voice.centre) < 0.001f);
+        assert(parser.setPhysicalPot(3, 0.0f));
+        assert(fabsf(character(voice.target) - voice.left) < 0.001f);
+        assert(strcmp(parser.overlayTitle(), potTargetName(voice.target)) == 0);
+        assert(parser.setPhysicalPot(3, 0.5f));
+    }
+    assert(strcmp(parser.overlayValue(), "FLAT") == 0);
+    assert(parser.setPhysicalPot(3, 0.0f));
+    assert(strcmp(parser.overlayValue(), "GIU 2.0 oct") == 0);
+    assert(parser.setPhysicalPot(3, 1.0f));
+    assert(store.snapshot().syndrumSweepOctaves == -2.0f && strcmp(parser.overlayValue(), "SU 2.0 oct") == 0);
+    // A character pot assigned by itself stays stored on another voice.
+    assert(parser.parse("PANEL POT 6 TARGET RANGE"));
+    assert(parser.setPhysicalPot(6, 0.2f)); assert(parser.setPhysicalPot(6, 0.3f));
+    assert(strcmp(parser.overlayValue(), "STORED - N/A") == 0);
+    // Pots and patches keep the characters in their ranges.
+    for (const char *name : {"CHARACTER", "RANGE", "INTERVAL", "PUNCH", "LENGTH", "SWEEP"}) {
+        char command[48]; snprintf(command, sizeof(command), "PANEL POT 6 TARGET %s", name);
+        assert(parser.parse(command));
+    }
+    SoundPatch patch; patch.valid = 1;
+    assert(validateSoundPatch(patch));
+    patch.state.sirenRangeOctaves = 6.2f; assert(!validateSoundPatch(patch));
+    patch.state.sirenRangeOctaves = 0.0f; patch.state.twoToneIntervalSemitones = -1.0f;
+    assert(!validateSoundPatch(patch));
+    patch.state.twoToneIntervalSemitones = 12.0f; patch.state.sonarPulseMs = 10.0f;
+    assert(!validateSoundPatch(patch));
+    patch.state.sonarPulseMs = 320.0f; patch.state.lickshotPunchOctaves = 4.2f;
+    assert(validateSoundPatch(patch));
+    // Sonar pings at Rate with pitch modulation off too: its LFO follows the tempo.
+    ControlState sonar; sonar.mode = SirenMode::Sonar; sonar.modulationEnabled = 0;
+    assert(tempoLfoActive(sonar));
+}
+
+// Per-block (50 ms) frequency estimates of a held voice, without echo.
+std::vector<float> heldFrequencies(ControlState state, int blocks) {
+    auto engine = std::make_unique<AudioEngine>(); engine->begin();
+    state.hold = true; state.echoLevel = 0.0f; state.masterVolume = 0.7f;
+    int16_t block[2400];
+    std::vector<float> result;
+    for (int i = 0; i < 10; ++i) engine->render(state, block, 2400);
+    for (int i = 0; i < blocks; ++i) {
+        engine->render(state, block, 2400);
+        result.push_back(estimateFrequency(block, 2400));
+    }
+    return result;
+}
+
+void testCharacterDsp() {
+    // SIREN RANGE: 0 holds the pitch, one octave never drops below half of
+    // it, the factory range goes further down (50 ms windows miss the bottom
+    // of the quick fall).
+    ControlState siren;
+    siren.tuneHz = 680.0f; siren.lfoRateHz = 0.7f;
+    float lowest[3];
+    unsigned index = 0;
+    for (float range : {0.0f, 1.0f, PerformanceConfig::kSirenRangeOctaves}) {
+        siren.sirenRangeOctaves = range;
+        const auto frequencies = heldFrequencies(siren, 30);
+        lowest[index++] = *std::min_element(frequencies.begin(), frequencies.end());
+        for (float frequency : frequencies) assert(frequency < 700.0f);
+    }
+    assert(lowest[0] > 670.0f);
+    assert(lowest[1] > 330.0f && lowest[1] < lowest[0] - 100.0f);
+    assert(lowest[2] < lowest[1] - 100.0f);
+
+    // TWO TONE INTERVAL 12: the low note an octave below the pitch.
+    ControlState twoTone;
+    twoTone.mode = SirenMode::Square; twoTone.tuneHz = 220.0f; twoTone.lfoRateHz = 2.0f;
+    twoTone.twoToneIntervalSemitones = 12.0f;
+    int high = 0, low = 0;
+    for (float frequency : heldFrequencies(twoTone, 10)) {
+        high += fabsf(frequency - 220.0f) < 3.0f;
+        low += fabsf(frequency - 110.0f) < 3.0f;
+    }
+    assert(high >= 2 && low >= 2 && high + low >= 7);
+
+    // SONAR LENGTH: shorter pings carry less energy, longer ones more.
+    double energy[3];
+    index = 0;
+    for (float length : {22.0f, PerformanceConfig::kSonarPulseDecayMs, 320.0f}) {
+        ControlState sonar;
+        sonar.mode = SirenMode::Sonar; sonar.tuneHz = 680.0f; sonar.lfoRateHz = 2.0f;
+        sonar.sonarPulseMs = length; sonar.hold = true; sonar.echoLevel = 0.0f;
+        auto engine = std::make_unique<AudioEngine>(); engine->begin();
+        int16_t block[480];
+        double sum = 0.0;
+        for (int i = 0; i < 100; ++i) {
+            engine->render(sonar, block, 480);
+            for (int16_t sample : block) sum += double(sample) * sample;
+        }
+        energy[index++] = sum;
+    }
+    assert(energy[0] < energy[1] * 0.6 && energy[2] > energy[1] * 1.5);
+}
+
+void testEncoderEchoFilter() {
+    ControlStore store; CommandParser parser(store);
+    const ButtonConfig pad = parser.panelSettings().buttons[0];
+    // Pushed and turned without a pad: LP to the left, three detents.
+    assert(parser.parse("ENCODER_SWITCH 1"));
+    for (int i = 0; i < 3; ++i) assert(parser.parse("ENCODER_ROTATE PREV"));
+    ControlState state = store.snapshot();
+    assert(fabsf(state.echoFilterPosition + 0.3f) < 1e-6f && !state.echoFilterFlat);
+    assert(state.lowPassHz < PerformanceConfig::kEchoLowPassMaxHz && state.rateScale == 1.0f);
+    assert(strcmp(parser.overlayTitle(), "ECHO FILTER") == 0);
+    assert(strncmp(parser.overlayValue(), "LP ", 3) == 0);
+    // The first detent spent the click: the release opens no menu and keeps
+    // the filter; the pad keeps its sound.
+    assert(parser.parse("ENCODER_SWITCH 0"));
+    assert(strcmp(parser.displayModeName(), "HOME") == 0);
+    assert(fabsf(store.snapshot().echoFilterPosition + 0.3f) < 1e-6f);
+    assert(parser.panelSettings().buttons[0].sound == pad.sound &&
+           parser.panelSettings().buttons[0].variant == pad.variant);
+    // Back through FLAT to HP, with an end stop; ECHO LEVEL at zero too.
+    assert(parser.parse("SET ECHO_LEVEL 0"));
+    assert(parser.parse("ENCODER_SWITCH 1"));
+    for (int i = 0; i < 3; ++i) assert(parser.parse("ENCODER_ROTATE NEXT"));
+    assert(store.snapshot().echoFilterFlat && store.snapshot().echoFilterPosition == 0.0f);
+    assert(strcmp(parser.overlayValue(), "FLAT") == 0);
+    for (int i = 0; i < 15; ++i) assert(parser.parse("ENCODER_ROTATE NEXT"));
+    assert(store.snapshot().echoFilterPosition == 1.0f);
+    assert(fabsf(store.snapshot().highPassHz - PerformanceConfig::kEchoHighPassMaxHz) < 1.0f);
+    assert(parser.parse("ENCODER_SWITCH 0"));
+    assert(strcmp(parser.displayModeName(), "HOME") == 0);
+    // A plain click still opens the menu.
+    assert(parser.parse("ENCODER_SWITCH 1")); assert(parser.parse("ENCODER_SWITCH 0"));
+    assert(strcmp(parser.displayModeName(), "MENU") == 0);
+}
+
+void testRateLever() {
+    // MANUAL keeps its lever, Mod Down / Mod Up, and no x2.
+    {
+        ControlStore store; CommandParser parser(store);
+        assert(parser.setPhysicalPot(2, 0.95f));  // SIREN, Rate at MANUAL.
+        assert(parser.parse("PAD 1 1"));
+        assert(parser.parse("ENCODER_ROTATE NEXT"));
+        assert(store.snapshot().modUp && store.snapshot().rateScale == 1.0f);
+        assert(strcmp(parser.overlayTitle(), "LEVA") == 0 && strcmp(parser.overlayValue(), "MOD UP") == 0);
+        assert(parser.parse("PAD 1 0"));
+        assert(!store.snapshot().modUp);
+        // PING has no cadence to scale.
+        assert(parser.parse("PAD_CONFIG 1 PING 0 0"));
+        assert(parser.parse("PAD 1 1"));
+        assert(parser.parse("ENCODER_ROTATE NEXT"));
+        assert(strcmp(parser.overlayValue(), "N/A") == 0 && store.snapshot().rateScale == 1.0f);
+        assert(parser.parse("PAD 1 0"));
+    }
+    // In SYNC the lever scales the division (1/8 plays as 1/16), never the tempo.
+    {
+        ControlStore store; CommandParser parser(store);
+        assert(parser.parse("TEMPO BPM 120")); assert(parser.parse("TEMPO LFO SYNC"));
+        assert(parser.parse("TEMPO LFO_DIV 1/8"));
+        assert(parser.parse("PAD 3 1"));
+        assert(parser.parse("ENCODER_ROTATE NEXT"));
+        const ControlState state = store.snapshot();
+        assert(state.rateScale == 2.0f && state.tempo.bpm == 120.0f);
+        assert(state.tempo.lfoDivision == TempoDivision::Eighth && state.tempo.lfoHz == 4.0f);
+        assert(parser.parse("PAD 3 0"));
+        assert(store.snapshot().rateScale == 1.0f);
+    }
+    // The audio: LICKSHOT held at 4 Hz, free or 1/8 at 120 BPM, hits every
+    // 125 ms at x2 and every 500 ms at x1/2.
+    for (float scale : {2.0f, 0.5f}) {
+        for (bool sync : {false, true}) {
+            ControlState state = factoryLickshot();
+            state.rateScale = scale;
+            if (sync) {
+                state.tempo.known = state.tempo.lfoSync = true;
+                state.tempo.lfoDivision = TempoDivision::Eighth;
+                updateTempoTiming(state.tempo);
+                state.lfoRateHz = 1.0f;  // Ignored in SYNC.
+            }
+            const auto hits = hitTimesMs(renderLickshot(state, 1100,
+                [](int t, ControlState &) { return t < 1020; }));
+            const int period = scale > 1.0f ? 125 : 500;
+            assert(hits.size() == (scale > 1.0f ? 9u : 3u));
+            for (size_t n = 0; n < hits.size(); ++n) assert(abs(hits[n] - period * int(n)) <= 6);
+        }
+    }
+}
+
+// #72 section 3: the physical position of the knobs prevails at a change of
+// pad, voice or patch and at power-on, already for the first hit.
+void testKnobsPrevail() {
+    auto lastHit = [](const ControlState &state) {
+        return state.activationEvents[(state.activationSequence - 1) % kActivationEventCapacity];
+    };
+    // 1. Factory zones: PAD 1 saved at LOW/SLOW; on PAD 2 P1 goes to 90% and
+    // P2 to 70%; back on PAD 1 the first hit is HIGH/FAST.
+    {
+        ControlStore store; CommandParser parser(store);
+        assert(parser.setPhysicalPot(1, 0.1f)); assert(parser.setPhysicalPot(2, 0.1f));
+        assert(parser.parse("PAD 1 1")); assert(parser.parse("PAD 1 0"));
+        assert(store.snapshot().tuneHz == 330.0f && store.snapshot().lfoRateHz == 0.70f);
+        assert(parser.parse("PANEL SAVE 1"));
+        assert(parser.parse("PAD 2 1")); assert(parser.parse("PAD 2 0"));
+        assert(parser.setPhysicalPot(1, 0.9f)); assert(parser.setPhysicalPot(2, 0.7f));
+        assert(parser.parse("PAD 1 1"));
+        const ControlState state = store.snapshot();
+        assert(state.classicPitch == ClassicPitch::High && state.classicModulation == ClassicModulation::Fast);
+        assert(lastHit(state).tuneHz == 1000.0f && lastHit(state).lfoRateHz == 6.50f);
+        char value[40];
+        parser.formatCurrentValue(PotTarget::Pitch, value, sizeof(value));
+        assert(strcmp(value, "HIGH - 1000 Hz") == 0);
+        assert(parser.parse("PAD 1 0"));
+    }
+    // 2. Continuous PITCH 80-1600 Hz, patch at 20%, knob at 80%.
+    {
+        ControlStore store; CommandParser parser(store);
+        assert(parser.parse("PANEL POT 1 MODE CONTINUOUS"));
+        assert(parser.setPhysicalPot(1, 0.2f));
+        assert(parser.parse("PAD 1 1")); assert(parser.parse("PAD 1 0"));
+        assert(parser.parse("PANEL SAVE 1"));
+        assert(fabsf(parser.panelSettings().patches[0].state.tuneHz - 145.65f) < 0.05f);
+        assert(parser.setPhysicalPot(1, 0.8f));
+        assert(parser.parse("PANEL RECALL 1"));
+        assert(fabsf(store.snapshot().tuneHz - 878.85f) < 0.05f);
+        assert(parser.setPhysicalPot(1, 0.79f));
+        assert(fabsf(store.snapshot().tuneHz - 852.91f) < 0.05f);
+        // The same through a change of pad, for the first hit.
+        assert(parser.parse("PAD 2 1")); assert(parser.parse("PAD 2 0"));
+        assert(parser.setPhysicalPot(1, 0.8f));
+        assert(parser.parse("PAD 1 1"));
+        assert(fabsf(lastHit(store.snapshot()).tuneHz - 878.85f) < 0.05f);
+        assert(parser.parse("PAD 1 0"));
+    }
+    // 3. Knobs still, at the ends of their travel: SIREN, PING (P2 DECAY,
+    // P3 SWEEP), LICKSHOT (RATE, PUNCH), SIREN again; the echo and its tail
+    // are left alone.
+    {
+        ControlStore store; CommandParser parser(store);
+        assert(parser.setPhysicalPot(2, 1.0f)); assert(parser.setPhysicalPot(3, 0.0f));
+        assert(parser.setPhysicalPot(4, 0.3f)); assert(parser.setPhysicalPot(5, 0.4f));
+        assert(parser.setPhysicalPot(6, 0.6f));
+        const ControlState echo = store.snapshot();
+        auto play = [&](const char *config) {
+            assert(parser.parse(config));
+            assert(parser.parse("PAD 1 1")); assert(parser.parse("PAD 1 0"));
+            const ControlState state = store.snapshot();
+            assert(state.delayMs == echo.delayMs && state.feedback == echo.feedback &&
+                   state.echoLevel == echo.echoLevel);
+            return state;
+        };
+        ControlState state = play("PAD_CONFIG 1 PING 0 0");
+        assert(parser.potConfig(2).target == PotTarget::Decay && parser.potConfig(3).target == PotTarget::DrumSweep);
+        assert(state.decayMs == 1500.0f && state.syndrumSweepOctaves == 2.0f);
+        state = play("PAD_CONFIG 1 LICKSHOT 5 0");
+        assert(state.classicModulation == ClassicModulation::Fast && state.lfoRateHz == 6.50f);
+        assert(state.lickshotPunchOctaves == 0.0f);
+        state = play("PAD_CONFIG 1 SIREN 1 0");
+        assert(state.classicModulation == ClassicModulation::Manual && state.sirenRangeOctaves == 0.0f);
+        assert(lastHit(state).sirenRangeOctaves == 0.0f);
+        // Two patches of the same voice: each keeps what no knob governs.
+        assert(parser.parse("SET DECAY_MS 100")); assert(parser.parse("PANEL SAVE 1"));
+        assert(parser.parse("PAD_CONFIG 2 SIREN 1 0"));
+        assert(parser.parse("PAD 2 1")); assert(parser.parse("PAD 2 0"));
+        assert(parser.parse("SET DECAY_MS 300")); assert(parser.parse("PANEL SAVE 2"));
+        assert(parser.setPhysicalPot(3, 1.0f));
+        for (unsigned pad : {1u, 2u}) {
+            char command[16]; snprintf(command, sizeof(command), "PAD %u 1", pad);
+            assert(parser.parse(command));
+            state = store.snapshot();
+            assert(state.decayMs == (pad == 1 ? 100.0f : 300.0f));
+            assert(state.sirenRangeOctaves == PerformanceConfig::kSirenRangeMaxOctaves);
+            assert(lastHit(state).sirenRangeOctaves == PerformanceConfig::kSirenRangeMaxOctaves);
+            snprintf(command, sizeof(command), "PAD %u 0", pad);
+            assert(parser.parse(command));
+        }
+        // Power-on: unread knobs change nothing; the power-on scan applies to
+        // the first hit, also over a saved patch.
+        const PanelSettings saved = parser.panelSettings();
+        ControlStore reboot; CommandParser restored(reboot);
+        assert(restored.applyPanelSettings(saved));
+        assert(reboot.snapshot().sirenRangeOctaves == PerformanceConfig::kSirenRangeOctaves);
+        assert(restored.setPhysicalPot(3, 0.25f));
+        assert(restored.parse("PAD 1 1"));
+        assert(fabsf(lastHit(reboot.snapshot()).sirenRangeOctaves -
+                     0.25f * PerformanceConfig::kSirenRangeMaxOctaves) < 1e-5f);
+        assert(lastHit(reboot.snapshot()).decayMs == 100.0f);
+    }
+}
+
 int main() {
+    testConfigurationA();
+    testCharacterDsp();
+    testEncoderEchoFilter();
+    testRateLever();
+    testKnobsPrevail();
     testTapTempo();
     testTempoControls();
     testTempoAudioContinuity();

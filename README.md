@@ -71,18 +71,19 @@ PCM5102A FMT -> GND
 Per provare la sirena senza hardware si usa l'[app simulatore](app/README.md)
 per Windows e Android, che compila gli stessi sorgenti C++ del firmware.
 
-La superficie predefinita presenta PITCH, RATE, ECHO LEVEL, ECHO TIME,
-ECHO FEEDBACK ed ECHO FILTER; BTN1-BTN3 sono pad con un suono ciascuno
+La superficie predefinita (configurazione A, #72) presenta PITCH, RATE,
+CHARACTER (il carattere della voce attiva), ECHO TIME, ECHO FEEDBACK ed
+ECHO LEVEL; il filtro dell'eco si regola girando l'encoder premuto. BTN1-BTN3 sono pad con un suono ciascuno
 (SIREN, TWO TONE, LICKSHOT) e BTN4 è TAP TEMPO, che in MANUAL diventa MOD UP.
 L'encoder scorre i suoni dell'ultimo pad premuto; premendolo si apre il menu
 al rilascio del click, mentre premuto insieme a un pad blocca il suono (HOLD,
 con un lucchetto sul tasto); un tocco sul tasto bloccato o un click lo sblocca. I sei pot e i quattro pulsanti sono configurabili da
 SETUP nel controller C++ condiviso; ogni pot agisce subito appena si muove,
-anche all'accensione e dopo un cambio di voce. Un pulsante può diventare un pad Play Sound con
+anche all'accensione e dopo un cambio di pad, di voce o di patch. Un pulsante può diventare un pad Play Sound con
 un suono proprio: quando è selezionato, la rotazione libera cambia la variante
 del pad. Con un pulsante Trigger o Play Sound
-fisicamente premuto, l'encoder fa da leva su/giù (MOD UP/DOWN in MANUAL, bend
-di un'ottava con le altre forme); Depth si
+fisicamente premuto, l'encoder fa da leva del RATE, x1/2, x1 o x2 finché il
+tasto resta premuto (MOD UP/DOWN in MANUAL); Depth si
 regola dal menu MOD o da un pot. Il Master resta separato e non assegnabile sul
 retro; girandolo il display mostra MASTER e il livello. Il PCB non ha serigrafia: la Home 320x172 è una mappa del pannello, con
 ogni pot e tasto nella sua posizione, la funzione assegnata, la posizione dei

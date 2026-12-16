@@ -125,6 +125,8 @@ IRAM_ATTR void AudioEngine::renderSegment(const ControlState &liveControls, cons
     delay_.setParameters(controls.delayMs, controls.highPassHz,
                          controls.lowPassHz, Config::kSampleRate, controls.echoFilterFlat);
     if (controls.tempo.lfoSync) controls.lfoRateHz = controls.tempo.lfoHz;
+    // The pad lever: half or double cadence, free or synced, while it is held.
+    controls.lfoRateHz *= controls.rateScale;
     dryToneHz_.setTarget(controls.dryToneHz);
     contourOctaves_.setTarget(controls.filterContourOctaves);
     dryFilterMix_.setTarget(controls.dryToneHz < 19000.0f || controls.filterContourOctaves != 0.0f ? 1.0f : 0.0f);
@@ -159,6 +161,11 @@ IRAM_ATTR void AudioEngine::renderSegment(const ControlState &liveControls, cons
                                  : (controls.modUp ? 1.0f : -1.0f);
     performanceBend_.setTarget(bendTarget);
     const bool modulationEnabled = controls.modulationEnabled;
+    // P3 characters, once per block: the bottom of the SIREN sweep and the low
+    // note of TWO TONE.
+    const float sirenFloor = exp2f(-controls.sirenRangeOctaves);
+    const float twoToneLow = exp2f(-controls.twoToneIntervalSemitones / 12.0f);
+    oscillator_.setSonarPulseMs(controls.sonarPulseMs);
     const bool triggerEdge = !previousTrigger_ && controls.trigger;
     const bool triggerEvent = triggerEdge ||
         queuedActivation;
@@ -275,7 +282,7 @@ IRAM_ATTR void AudioEngine::renderSegment(const ControlState &liveControls, cons
             // Two fixed notes switched by the LFO gate.
             oscillatorModulation = lfo_.gate() ? 1.0f : -1.0f;
             frequencyTarget = clampFrequency(
-                tune * (lfo_.gate() ? 1.0f : PerformanceConfig::kClassicSquareLowRatio) *
+                tune * (lfo_.gate() ? 1.0f : twoToneLow) *
                 exp2f(performanceBend + sweepPitch));
             frequencySmoothing = 0.00829871f;  // 2.5 ms anti-click slew.
         } else if (currentMode_ == SirenMode::TestTone) {
@@ -283,8 +290,7 @@ IRAM_ATTR void AudioEngine::renderSegment(const ControlState &liveControls, cons
                 tune * exp2f(performanceBend + sweepPitch));
         } else if (tonal && sirenSweep) {
             frequencyTarget = clampFrequency(
-                tune * (PerformanceConfig::kSirenFloorRatio +
-                        (1.0f - PerformanceConfig::kSirenFloorRatio) * (lfoValue + 1.0f) * 0.5f) *
+                tune * (sirenFloor + (1.0f - sirenFloor) * (lfoValue + 1.0f) * 0.5f) *
                 exp2f(performanceBend + sweepPitch));
         } else if (tonal) {
             frequencyTarget = clampFrequency(

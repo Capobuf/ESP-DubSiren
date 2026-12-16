@@ -238,7 +238,7 @@ IRAM_ATTR float Oscillator::nextSonar(bool lfoGate, float sampleRate) {
     previousSonarGate_ = lfoGate;
     // A decaying ping on each rising LFO gate, with a finite gate for silent
     // gaps even at high rates and anti-click ramps at both edges.
-    const float ping = sonarPing_.next(kSonarPulseDecayMs, sampleRate);
+    const float ping = sonarPing_.next(sonarPulseMs_, sampleRate);
     return sinf(phase_ * kTwoPi) * kSonarOutputGain * ping *
            sonarGate_.nextGate(lfoGate, sampleRate);
 }
