@@ -469,13 +469,9 @@ void PanelDisplay::text(int16_t x, int16_t baseline, const char *value,
 void PanelDisplay::arrow(int16_t x, int16_t y, int16_t size, Arrow direction,
                          uint16_t color) {
     // Solid triangle inside a size x size box at (x, y).
-    const int16_t r = x + size - 1, b = y + size - 1, mx = x + size / 2, my = y + size / 2;
-    switch (direction) {
-        case Arrow::Up: canvas_->fillTriangle(x, b, r, b, mx, y, color); break;
-        case Arrow::Down: canvas_->fillTriangle(x, y, r, y, mx, b, color); break;
-        case Arrow::Left: canvas_->fillTriangle(r, y, r, b, x, my, color); break;
-        case Arrow::Right: canvas_->fillTriangle(x, y, x, b, r, my, color); break;
-    }
+    const int16_t r = x + size - 1, b = y + size - 1, my = y + size / 2;
+    if (direction == Arrow::Left) canvas_->fillTriangle(r, y, r, b, x, my, color);
+    else canvas_->fillTriangle(x, y, x, b, r, my, color);
 }
 
 bool PanelDisplay::displayedStateChanged(const ControlState &before,

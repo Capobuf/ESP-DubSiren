@@ -6,6 +6,7 @@
 #include "audio/AudioEngine.h"
 #include "control/CommandParser.h"
 #include "control/PanelInputs.h"
+#include "control/PanelSettingsSaver.h"
 #include "display/PanelDisplay.h"
 #include "output/I2sPcm5102Sink.h"
 #include "output/UsbPacketWriter.h"
@@ -34,12 +35,7 @@ bool pendingCommandAccepted = false;
 bool discardCommand = false;
 Preferences panelPreferences;
 bool panelPreferencesReady = false;
-unsigned savedPanelSettingsRevision = 0;
-unsigned pendingPanelSettingsRevision = 0;
-uint32_t panelSettingsChangedMs = 0;
-// Flash writes stall the cache (and the audio task): save only once settings
-// have stopped changing, not on every encoder detent.
-constexpr uint32_t kPanelSaveSettleMs = 2000;
+PanelSettingsSaver panelSettingsSaver;
 // Without bytes from a linked host (the PC sends a keepalive every ~1 s),
 // release remote inputs: HWCDC stays connected while the cable is plugged.
 constexpr uint32_t kHostSilenceTimeoutMs = 3000;
@@ -92,54 +88,22 @@ void loadPanelSettings() {
         commandParser.setPersistenceStatus("NVS UNAVAILABLE");
         return;
     }
-    const size_t storedSize = panelPreferences.getBytesLength("settings");
-    if (storedSize == 0) {
-        savedPanelSettingsRevision = commandParser.panelSettingsRevision();
-        return;
-    }
     PanelSettings stored;
-    bool loaded = false;
-    // Layouts stored by an earlier schema are dropped: factory settings apply.
-    if (storedSize != sizeof(stored)) {
-        savedPanelSettingsRevision = 0;
-        return;
-    }
-    loaded = panelPreferences.getBytes("settings", &stored, sizeof(stored)) == sizeof(stored);
-    if (loaded && stored.schemaVersion != PanelSettings::kSchemaVersion) {
-        savedPanelSettingsRevision = 0;
-        return;
-    }
-    if (!loaded || !commandParser.applyPanelSettings(stored)) {
-        commandParser.setPersistenceStatus("INVALID SAVED CONFIG");
-        savedPanelSettingsRevision = commandParser.panelSettingsRevision();
-        return;
-    }
-    savedPanelSettingsRevision = commandParser.panelSettingsRevision();
+    const size_t storedSize = panelPreferences.getBytesLength("settings");
+    const bool read = storedSize == sizeof(stored) &&
+        panelPreferences.getBytes("settings", &stored, sizeof(stored)) == sizeof(stored);
+    panelSettingsSaver.loaded(commandParser, storedSize, read ? &stored : nullptr);
 }
 
 void savePanelSettingsIfNeeded() {
-    const unsigned revision = commandParser.panelSettingsRevision();
-    if (revision == savedPanelSettingsRevision) return;
-    const uint32_t now = millis();
-    if (revision != pendingPanelSettingsRevision) {
-        pendingPanelSettingsRevision = revision;
-        panelSettingsChangedMs = now;
-        return;
-    }
-    if (now - panelSettingsChangedMs < kPanelSaveSettleMs) return;
-    if (!panelPreferencesReady) {
-        savedPanelSettingsRevision = revision;
-        commandParser.setPersistenceStatus("SAVE FAILED - NVS");
-        return;
-    }
+    // Without NVS nothing can be written: NVS UNAVAILABLE stays on the display.
+    if (!panelPreferencesReady || !panelSettingsSaver.changed(commandParser)) return;
+    const ControlState state = controls.snapshot();
+    if (!panelSettingsSaver.due(commandParser, millis(), state.trigger || state.hold)) return;
     const PanelSettings &settings = commandParser.panelSettings();
-    if (panelPreferences.putBytes("settings", &settings, sizeof(settings)) != sizeof(settings)) {
-        panelSettingsChangedMs = now;  // retry after another settle period
-        commandParser.setPersistenceStatus("SAVE FAILED");
-    } else {
-        savedPanelSettingsRevision = revision;
-        commandParser.setPersistenceStatus("");
-    }
+    panelSettingsSaver.written(commandParser,
+        panelPreferences.putBytes("settings", &settings, sizeof(settings)) == sizeof(settings),
+        millis());
 }
 
 void updateMaximum(std::atomic<uint32_t> &maximum, uint32_t value) {
@@ -332,6 +296,9 @@ void setup() {
     // A STATUS packet is several kB; the driver's 256-byte default could not
     // hold one. Allocate the ring before CDC begins.
     Serial.setTxBufferSize(8192);
+    // Two of the longest command lines: the driver drops what its 256-byte
+    // default cannot hold while loop() draws a frame.
+    Serial.setRxBufferSize(1024);
     Serial.begin(115200);
     Serial.setTxTimeoutMs(0);
     commandBuffer.reserve(512);

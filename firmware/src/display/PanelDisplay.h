@@ -22,7 +22,7 @@ public:
     uint32_t maximumRenderUs() const { return maximumRenderUs_; }
 
 private:
-    enum class Arrow : uint8_t { Up, Down, Left, Right };
+    enum class Arrow : uint8_t { Left, Right };
 
     static constexpr uint32_t kRefreshMs = 100;
     static constexpr uint32_t kOverlayDurationMs = 1100;

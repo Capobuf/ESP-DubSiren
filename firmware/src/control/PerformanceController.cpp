@@ -403,18 +403,16 @@ void PerformanceController::applySound(ControlState &state, unsigned index,
                                        bool activate) {
     const bool samePad = currentPad_ == index;
     const SoundPatch &patch = settings_.patches[index];
-    const bool restore = patch.valid &&
-        (!samePad || appliedSound_ == PanelSound::Count);
-    if (restore) {
-        auto &button = settings_.buttons[index];
-        button.sound = patch.sound; button.variant = patch.variant;
-    }
+    const ButtonConfig config = settings_.buttons[index];
+    const unsigned variant = config.variant;
+    // The memory follows its sound: a key given another sound plays that one,
+    // until RICHIAMA brings the memory back.
+    const bool restore = patch.valid && patch.sound == config.sound &&
+        patch.variant == variant && (!samePad || appliedSound_ == PanelSound::Count);
     if (activate) soundLatchArmed_ = true;
     triggerVoiceApplied_ = false;
     currentPad_ = index;
     const ControlState previous = state;
-    const ButtonConfig config = settings_.buttons[index];
-    const unsigned variant = config.variant;
     state.modUp = state.modDown = false;
     applyVoice(state, config.sound, variant);
     if (samePad && appliedSound_ == config.sound && appliedVariant_ == variant) {

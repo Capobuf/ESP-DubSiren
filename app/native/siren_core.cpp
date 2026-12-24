@@ -15,7 +15,8 @@
 #include "Config.h"
 #include "audio/AudioEngine.h"
 #include "audio_output.h"
-#include "control/CommandParser.h"
+#include "control/PanelInputs.h"
+#include "control/PanelSettingsSaver.h"
 #include "display/PanelDisplay.h"
 
 namespace {
@@ -29,13 +30,10 @@ struct Siren {
 
 std::unique_ptr<Siren> siren;
 
-// ---- Panel settings persistence (firmware main.cpp logic, file instead of NVS)
+// ---- Panel settings persistence (firmware main.cpp, a file instead of NVS)
 
 std::string settingsPath;
-unsigned savedPanelSettingsRevision = 0;
-unsigned pendingPanelSettingsRevision = 0;
-uint32_t panelSettingsChangedMs = 0;
-constexpr uint32_t kPanelSaveSettleMs = 2000;  // same as firmware
+PanelSettingsSaver panelSettingsSaver;
 
 // Replaces an existing file on every platform (Windows rename() refuses to).
 bool replaceFile(const std::string &from, const std::string &to) {
@@ -45,85 +43,50 @@ bool replaceFile(const std::string &from, const std::string &to) {
 }
 
 void loadPanelSettings() {
-    CommandParser &parser = siren->parser;
     FILE *file = fopen(settingsPath.c_str(), "rb");
     if (file == nullptr) {
-        savedPanelSettingsRevision = parser.panelSettingsRevision();
+        panelSettingsSaver.loaded(siren->parser, 0, nullptr);
         return;
     }
     fseek(file, 0, SEEK_END);
     const long storedSize = ftell(file);
     fseek(file, 0, SEEK_SET);
     PanelSettings stored;
-    bool loaded = false;
-    // Layouts stored by an earlier schema are dropped: factory settings apply.
-    const bool current = storedSize == static_cast<long>(sizeof(stored));
-    if (current) loaded = fread(&stored, 1, sizeof(stored), file) == sizeof(stored);
+    const bool read = storedSize == static_cast<long>(sizeof(stored)) &&
+        fread(&stored, 1, sizeof(stored), file) == sizeof(stored);
     fclose(file);
-    if (!current || (loaded && stored.schemaVersion != PanelSettings::kSchemaVersion)) {
-        savedPanelSettingsRevision = 0;
-        return;
-    }
-    if (!loaded || !parser.applyPanelSettings(stored)) {
-        parser.setPersistenceStatus("INVALID SAVED CONFIG");
-    }
-    savedPanelSettingsRevision = parser.panelSettingsRevision();
+    panelSettingsSaver.loaded(siren->parser, static_cast<size_t>(storedSize),
+                              read ? &stored : nullptr);
 }
 
 // immediate: the app is stopping and may be killed before another tick.
 void savePanelSettingsIfNeeded(bool immediate = false) {
     CommandParser &parser = siren->parser;
-    const unsigned revision = parser.panelSettingsRevision();
-    if (revision == savedPanelSettingsRevision) return;
-    const uint32_t now = millis();
-    // The settle delay protects the ESP flash; a host file needs none on stop.
-    if (!immediate) {
-        if (revision != pendingPanelSettingsRevision) {
-            pendingPanelSettingsRevision = revision;
-            panelSettingsChangedMs = now;
-            return;
-        }
-        if (now - panelSettingsChangedMs < kPanelSaveSettleMs) return;
-    }
+    // The wait protects the ESP32 flash and its audio task: a host file needs
+    // none on stop, and none for a sound still playing.
+    if (!(immediate ? panelSettingsSaver.changed(parser)
+                    : panelSettingsSaver.due(parser, millis(), false))) return;
     const PanelSettings &settings = parser.panelSettings();
     const std::string temporary = settingsPath + ".tmp";
     FILE *file = fopen(temporary.c_str(), "wb");
     bool ok = file != nullptr && fwrite(&settings, 1, sizeof(settings), file) == sizeof(settings);
     if (file != nullptr) ok = fclose(file) == 0 && ok;
     if (ok) ok = replaceFile(temporary, settingsPath);
-    if (!ok) {
-        panelSettingsChangedMs = now;  // retry after another settle period
-        parser.setPersistenceStatus("SAVE FAILED");
-    } else {
-        savedPanelSettingsRevision = revision;
-        parser.setPersistenceStatus("");
-    }
+    panelSettingsSaver.written(parser, ok, millis());
 }
 
-// ---- Physical inputs (PanelInputs.cpp after debounce/ADC)
+// ---- Physical inputs (PanelInputs.cpp after debounce and averaging)
 
-// Nominal divider maxima from PanelInputs.cpp: 3.3 V * Rpot / (Rpot + 4.7k).
-constexpr float kPotMaximumMv = 2672.1f;
-constexpr float kMasterMaximumMv = 2244.9f;
-constexpr int kAdcThresholdMv = 8;
-int lastMillivolts[7] = {-1, -1, -1, -1, -1, -1, -1};
+int lastMillivolts[PanelAdc::kChannels] = {-1, -1, -1, -1, -1, -1, -1};
 
 // channel 0..5 = POT1..6 (mux A0..A5), 6 = Master (A6). The position is the
-// wiper travel 0..1; it is quantized to integer millivolts with the firmware's
-// 8 mV change threshold before entering the shared controller.
+// wiper travel 0..1, turned into the whole millivolts the ADC would read.
 void physicalPot(unsigned channel, float position) {
-    if (channel > 6) return;
-    const float maximum = channel == 6 ? kMasterMaximumMv : kPotMaximumMv;
+    if (channel >= PanelAdc::kChannels) return;
     const float travel = fminf(1.0f, fmaxf(0.0f, position));
-    const int millivolts = static_cast<int>(lroundf(travel * maximum));
-    if (lastMillivolts[channel] >= 0 && abs(millivolts - lastMillivolts[channel]) < kAdcThresholdMv) return;
-    lastMillivolts[channel] = millivolts;
-    const float normalized = fminf(1.0f, fmaxf(0.0f, millivolts / maximum));
-    if (channel == 6) {
-        siren->parser.setPhysicalMaster(normalized);
-    } else {
-        siren->parser.setPhysicalPot(channel + 1, normalized);
-    }
+    PanelAdc::report(siren->parser, channel,
+                     static_cast<int>(lroundf(travel * PanelAdc::maximumMv(channel))),
+                     lastMillivolts[channel]);
 }
 
 // ---- Audio rendering (audio thread only)

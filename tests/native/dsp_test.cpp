@@ -21,6 +21,8 @@
 #include "audio/PerformanceConfig.h"
 #include "audio/SmoothedParameter.h"
 #include "control/CommandParser.h"
+#include "control/PanelInputs.h"
+#include "control/PanelSettingsSaver.h"
 
 constexpr float kRate = 48000.0f;
 
@@ -259,6 +261,9 @@ void testParser() {
     assert(state.sweepAmount == 0.75f && state.sweepMs == 800.0f);
     assert(parser.parse("SET MODE GUNSHOT"));
     assert(store.snapshot().mode == SirenMode::Gunshot);
+    // PUNCH reaches what its pot, the menu and stored patches reach.
+    assert(parser.parse("SET LICKSHOT_PUNCH_OCT 9"));
+    assert(store.snapshot().lickshotPunchOctaves == PerformanceConfig::kLickshotPunchMaxOctaves);
     // Same +/-4 octave limit as the panel menu and stored patches.
     assert(parser.parse("SET SYNDRUM_SWEEP -3.5"));
     assert(store.snapshot().syndrumSweepOctaves == -3.5f);
@@ -2232,6 +2237,32 @@ void testPadMemories() {
     assert(restored.panelSettings().patches[0].state.tuneHz == 220);
 }
 
+void testMemoryFollowsItsSound() {
+    // A key given another sound at Home keeps it across pads and a power
+    // cycle (#77): its memory comes back only with RICHIAMA.
+    ControlStore store; CommandParser parser(store);
+    auto tap = [](CommandParser &panel, unsigned pad) {
+        char command[16];
+        snprintf(command, sizeof(command), "PAD %u 1", pad); assert(panel.parse(command));
+        snprintf(command, sizeof(command), "PAD %u 0", pad); assert(panel.parse(command));
+    };
+    tap(parser, 1);
+    assert(parser.parse("PANEL SAVE 1"));
+    assert(parser.parse("ENCODER_ROTATE NEXT"));
+    assert(strcmp(parser.padVoiceName(1), "TWO TONE") == 0);
+    tap(parser, 2); tap(parser, 1);
+    assert(strcmp(parser.padVoiceName(1), "TWO TONE") == 0);
+    assert(store.snapshot().mode == SirenMode::Square);
+    ControlStore reboot; CommandParser restored(reboot);
+    assert(restored.applyPanelSettings(parser.panelSettings()));
+    tap(restored, 1);
+    assert(strcmp(restored.padVoiceName(1), "TWO TONE") == 0);
+    assert(reboot.snapshot().mode == SirenMode::Square);
+    assert(restored.parse("PANEL RECALL 1"));
+    assert(strcmp(restored.padVoiceName(1), "SIREN") == 0);
+    assert(reboot.snapshot().mode == SirenMode::Sine2);
+}
+
 void testPhysicalAndRemoteOwnership() {
     ControlStore store; CommandParser parser(store);
     assert(parser.setPhysicalPad(1, true));
@@ -2947,7 +2978,81 @@ void testKnobsPrevail() {
     }
 }
 
+void testPanelSettingsSaver() {
+    // Loading (#77), as the firmware does from NVS and the app from its file.
+    ControlStore source; CommandParser sourceParser(source);
+    PanelSettings stored = sourceParser.panelSettings();
+    stored.buttons[0].sound = PanelSound::Gunshot;
+    // Nothing stored, or a valid blob: nothing to write.
+    { ControlStore store; CommandParser parser(store); PanelSettingsSaver saver;
+      saver.loaded(parser, 0, nullptr);
+      assert(!saver.changed(parser) && !parser.persistenceStatus()[0]); }
+    { ControlStore store; CommandParser parser(store); PanelSettingsSaver saver;
+      saver.loaded(parser, sizeof(stored), &stored);
+      assert(parser.panelSettings().buttons[0].sound == PanelSound::Gunshot);
+      assert(!saver.changed(parser) && !parser.persistenceStatus()[0]); }
+    // Another size or schema: dropped, the factory settings are written over it.
+    { ControlStore store; CommandParser parser(store); PanelSettingsSaver saver;
+      saver.loaded(parser, sizeof(stored) - 4, nullptr);
+      assert(saver.changed(parser) && !parser.persistenceStatus()[0]); }
+    { ControlStore store; CommandParser parser(store); PanelSettingsSaver saver;
+      PanelSettings outdated = stored; outdated.schemaVersion = PanelSettings::kSchemaVersion - 1;
+      saver.loaded(parser, sizeof(outdated), &outdated);
+      assert(parser.panelSettings().buttons[0].sound == PanelSound::Classic);
+      assert(saver.changed(parser) && !parser.persistenceStatus()[0]); }
+    // Unreadable or invalid: reported and left in storage.
+    { ControlStore store; CommandParser parser(store); PanelSettingsSaver saver;
+      saver.loaded(parser, sizeof(stored), nullptr);
+      assert(!saver.changed(parser));
+      assert(strcmp(parser.persistenceStatus(), "INVALID SAVED CONFIG") == 0); }
+    { ControlStore store; CommandParser parser(store); PanelSettingsSaver saver;
+      PanelSettings corrupt = stored; corrupt.pots[0].minimum = NAN;
+      saver.loaded(parser, sizeof(corrupt), &corrupt);
+      assert(parser.panelSettings().buttons[0].sound == PanelSound::Classic);
+      assert(!saver.changed(parser));
+      assert(strcmp(parser.persistenceStatus(), "INVALID SAVED CONFIG") == 0); }
+
+    // Writing: 2 s after the last change, not while a sound plays, and again
+    // 2 s after a failed write.
+    ControlStore store; CommandParser parser(store); PanelSettingsSaver saver;
+    saver.loaded(parser, 0, nullptr);
+    assert(!saver.due(parser, 0, false));
+    assert(parser.parse("ENCODER_ROTATE NEXT"));
+    assert(saver.changed(parser));
+    assert(!saver.due(parser, 1000, false));
+    assert(!saver.due(parser, 2999, false));
+    assert(!saver.due(parser, 3000, true));
+    assert(!saver.due(parser, 4999, false));
+    assert(saver.due(parser, 5000, false));
+    saver.written(parser, false, 5000);
+    assert(strcmp(parser.persistenceStatus(), "SAVE FAILED") == 0);
+    assert(!saver.due(parser, 6999, false) && saver.due(parser, 7000, false));
+    saver.written(parser, true, 7000);
+    assert(!parser.persistenceStatus()[0] && !saver.changed(parser));
+    assert(!saver.due(parser, 60000, false));
+}
+
+void testPanelAdc() {
+    // The ADC path shared by PanelInputs and the app: a reading counts once it
+    // moved 8 mV, and maps over the nominal maximum of its divider.
+    ControlStore store; CommandParser parser(store);
+    int master = -1;
+    PanelAdc::report(parser, PanelAdc::kMasterChannel, 1122, master);
+    assert(master == 1122 && fabsf(store.snapshot().masterVolume - 1122 / 2244.9f) < 1e-6f);
+    PanelAdc::report(parser, PanelAdc::kMasterChannel, 1129, master);
+    assert(master == 1122);
+    PanelAdc::report(parser, PanelAdc::kMasterChannel, 1130, master);
+    assert(master == 1130 && fabsf(store.snapshot().masterVolume - 1130 / 2244.9f) < 1e-6f);
+    PanelAdc::report(parser, PanelAdc::kMasterChannel, 3000, master);
+    assert(store.snapshot().masterVolume == 1.0f);
+    int echoLevel = -1;  // POT6 of the factory layout, linear 0..1
+    PanelAdc::report(parser, 5, 1336, echoLevel);
+    assert(fabsf(store.snapshot().echoLevel - 1336 / 2672.1f) < 1e-6f);
+}
+
 int main() {
+    testPanelSettingsSaver();
+    testPanelAdc();
     testConfigurationA();
     testCharacterDsp();
     testEncoderEchoFilter();
@@ -2962,6 +3067,7 @@ int main() {
     testRemapClearsHold();
     testPhysicalAndRemoteOwnership();
     testPadMemories();
+    testMemoryFollowsItsSound();
     testPerformanceMenu();
     testColoredEchoDecay();
     testDryToneAndContour();

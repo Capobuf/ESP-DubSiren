@@ -245,7 +245,7 @@ senza LFO. Il pitch del colpo decade indipendentemente da Rate e dalla durata
 sonora.
 
 Comandi: `SET LICKSHOT_MODE HORN|SHOT_ROLL`,
-`SET LICKSHOT_LENGTH_MS 20..1000`, `SET LICKSHOT_PUNCH_OCT 0..3`,
+`SET LICKSHOT_LENGTH_MS 20..1000`, `SET LICKSHOT_PUNCH_OCT 0..4.2`,
 `SET LICKSHOT_PITCH_MS 10..300`. Length è il tempo al silenzio, con attacco
 di 2 ms; Punch è la caduta iniziale in ottave; Pitch Ms è la costante di tempo
 della caduta. Default 150 ms, 2 ottave, 70 ms: tarature iniziali da ascoltare.
