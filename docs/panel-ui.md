@@ -4,25 +4,6 @@ The panel remains six front pots, four buttons, one encoder with push, one
 Adafruit Product 5393 display (320x172) and one
 separate rear Master. No extra performance knobs.
 
-The desktop layout places three pots above the display/encoder, three below,
-then the four buttons. Connection and audio controls remain above a scrollable
-panel; both axes can scroll in small windows or at larger text scaling. Tab
-focus automatically scrolls a control into view. The debug UI uses the same
-connection/status area and scrolling behavior.
-
-Connecting opens the serial port in one background worker; Tk stays responsive
-and reports `Opening device…`. Connect is disabled until it finishes to avoid
-overlapping connections. On failure it becomes available for retry. Closing
-the window cancels adoption of a late connection and releases its transport.
-
-`Requested (unconfirmed)`, `Accepted` and `Rejected` describe command delivery.
-The separate `Confirmed` row shows Tune, Rate, Delay, Depth and Master from
-STATUS, including effective synchronized Rate/Delay. Sliders and pot positions
-are requests. A rejection
-remains visible across STATUS updates and subsequent replies from the same
-batch, until another command is requested. Firmware without result packets
-never produces a false acceptance indication.
-
 | Control | Factory mapping / command |
 |---|---|
 | POT1..POT6 | `POT <1..6> <0..1>`; C++ applies the stored mapping |
@@ -150,21 +131,10 @@ The default filter is FLAT. Its centered deadband bypasses wet filtering;
 left/right movement applies the project LP/HP calibration in the core.
 Echo Cut leaves the delay evolving. Master and audio routing are unchanged.
 
-Mouse/keyboard sources are tracked independently. Keys 1-4 operate buttons,
-[ / ] rotate the encoder and E presses it. Autorepeat cannot retoggle Hold.
-Tab also focuses every active pot and rear Master, with a blue focus outline.
-Arrow keys adjust by 2% of the normalized travel; Home/End select minimum/maximum.
-Inactive controls do not accept keyboard adjustments or participate in Tab order.
-Releasing outside widgets, losing focus or disconnecting releases momentaries
-with `PANEL_RESET`; intentional Hold remains latched until toggled. Pot
-commands keep
-one 25 ms timer per control, flush periodically and send the final position
-on release.
-
 The ESP32 stores schema-9 `PanelSettings` in Preferences/NVS and reports corrupt
 loads and save failures. A layout stored by another schema is discarded at
 load, without migration: factory settings apply. The device is authoritative on
-connection: the PC adopts STATUS and never pushes a mapping or stale local
+connection: a host adopts STATUS and never pushes a mapping or stale local
 default. No pressed
 state, gate, lever, lock or other transient state is restored from disk.
 
@@ -197,12 +167,12 @@ as Adafruit GFX fonts with cap heights of 10, 14, 21 and 26 px, in
 pot name too long for one line puts its first word small above the rest
 (`ECHO` / `FEEDBACK`). `python firmware/tools/make_display_fonts.py`
 regenerates them from a pinned, hash-checked copy of the font. The glass has
-3 mm rounded corners, so the layout keeps 8 px side margins. Each frame is drawn in a 110 kB `GFXcanvas16` and sent with one
-`drawRGBBitmap`, so the panel never shows a cleared screen; if the buffer
-cannot be allocated, drawing falls back to the panel directly. No PSRAM is
-required. `displayRenderUs` and `maxDisplayRenderUs` remain available in STATUS
-and include the transfer. The desktop panel draws text with Tk; its existing
-control callbacks manage parameter overlays.
+3 mm rounded corners, so the layout keeps 8 px side margins. Each frame is drawn in a 110 kB `GFXcanvas16` and sent whole by
+`PanelLcd`, so the panel never shows a cleared screen; if the buffer
+cannot be allocated the display stays off and `panel.deviceStatus` reports
+`DISPLAY INIT FAILED`. No PSRAM is required. `displayRenderUs` and
+`maxDisplayRenderUs` remain available in STATUS and cover drawing the frame;
+the transfer then runs over DMA.
 
 On the PCB, U5 is the Adafruit 5393 SPI display.
 
@@ -238,7 +208,10 @@ scarta le modifiche live e ripristina la memoria. Disponibili anche
 con azione Play Sound: per gli altri pulsanti i comandi sono rifiutati. Un asterisco nel titolo SOUND indica
 una patch assente o modificata. Il retrigger dello stesso pad conserva gli edit
 live; passando a un altro pad si richiama la sua memoria salvata (se presente).
-Tornando al primo si perdono gli edit non salvati. Nessun autosave sonoro:
+Tornando al primo si perdono gli edit non salvati. La memoria segue il suo
+suono: un pad a cui l'encoder o la pagina SUONO hanno dato un altro suono lo
+mantiene, anche dopo un riavvio, finché RICHIAMA non riporta la memoria.
+Nessun autosave sonoro:
 i parametri restano live fino a SAVE PATCH. Famiglia e variante del pad sono
 invece assegnazioni del pulsante e vengono salvate sia dalla Home (encoder)
 sia dalla pagina SUONO, con la stessa attesa di 2 s prima

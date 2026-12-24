@@ -37,7 +37,7 @@ SET SYNDRUM_WAVE SINE|SQUARE
 SET SYNDRUM_SWEEP <-4..4>
 SET LICKSHOT_MODE HORN|SHOT_ROLL
 SET LICKSHOT_LENGTH_MS <20..1000>
-SET LICKSHOT_PUNCH_OCT <0..3>
+SET LICKSHOT_PUNCH_OCT <0..4.2>
 SET LICKSHOT_PITCH_MS <10..300>
 SET DRY_TONE_HZ <200..19000>
 SET FILTER_CONTOUR_OCT <-4..4>
@@ -229,6 +229,8 @@ controller accepted the operation; clamping and tempo sync can still
 determine the effective value, reported separately in `panel.display`.
 Firmware retains one pending result and retries the non-blocking USB write
 before consuming the next command. Disconnect clears that pending reply.
+The receive buffer holds 1024 bytes: a host sending more than that at once
+waits for the results first, or the excess is lost.
 Audio rendering continues independently. Rejection also requests a fresh STATUS;
 periodic STATUS retries cover a full USB buffer.
 
@@ -261,8 +263,9 @@ than reconstructing menu presentation. Effective pitch/rate/echo/master values a
 reconstruction.
 `panel.persistenceStatus` is non-empty when NVS loading or saving failed.
 `panel.deviceStatus` separately reports I2S, panel-input or audio-task errors.
-NVS is written once the settings revision has been stable for 2 s; a failed
-write is retried after another 2 s.
+NVS is written once the settings revision has been stable for 2 s and no key
+or Hold is sounding (the write stalls the audio task); a failed write is
+retried after another 2 s.
 
 There is no CRC because USB is the reliable transport. A reader should scan
 again for `DS` after invalid data or lost framing. STATUS payloads must fit
@@ -272,6 +275,8 @@ the firmware's 8192-byte packet buffer (8182 payload bytes).
 
 La rimozione improvvisa di USB rilascia i comandi remoti momentanei e conserva
 quelli fisici.
+Conta solo una perdita di almeno 100 ms: il driver USB segnala ogni tanto
+"scollegato" per un istante anche con il cavo inserito.
 Lo stesso rilascio avviene se un host collegato non invia byte per 3 s (app
 terminata con il cavo inserito): un host che vuole restare collegato invia una
 riga vuota ogni secondo come keepalive, ignorata dal firmware e senza

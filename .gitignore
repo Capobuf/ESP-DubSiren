@@ -14,8 +14,12 @@ __pycache__/
 *.FCBak
 *.FCStd1
 
-# Echo decay audio captures
-artifacts/echo-decay/*.wav
+# Audio captures
+artifacts/**/*.wav
+
+# Local scratch and browser automation logs
+tmp/
+.playwright-mcp/
 
 # Regenerable per-group STEP exports (hardware/cad/3dmodels/README.md)
 hardware/cad/step-gruppi/

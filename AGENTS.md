@@ -11,7 +11,7 @@
 - **Strato nativo** (`app/native/`):
   - `stubs/` sostituisce Arduino, FreeRTOS e il driver del pannello (`PanelLcd.cpp`, esp_lcd): il display usa la vera Adafruit GFX 1.12.6, scaricata da CMake, e finisce in un framebuffer 320x172. Gli stessi stub servono ai test nativi (`tests/native/run.py`).
   - `siren_core.cpp` (API C in `siren_core.h`) fa da `main.cpp`: un timer Dart fa da loop() e passa gli input fisici al controller; il callback audio fa da `audioTask` e produce blocchi da 480 campioni mono a 48 kHz. Uscita audio: `audio_aaudio.cpp` (Android), `audio_miniaudio.cpp` (Windows).
-  - Persistenza di `PanelSettings` e quantizzazione ADC dei pot in `siren_core.cpp` sono ricopiate a mano da `main.cpp` e `PanelInputs.cpp`: se cambiano lì, vanno aggiornate qui.
+  - Persistenza di `PanelSettings` e lettura ADC dei pot sono condivise con il firmware: `control/PanelSettingsSaver.h` decide quando caricare e scrivere, `PanelAdc` in `control/PanelInputs.h` converte i millivolt. In `siren_core.cpp` resta solo il file al posto di NVS.
 - **Grafica** (`app/lib/`):
   - `pcb_art.dart` disegna la faccia frontale del PCB da `app/assets/pcb_front.json`, generato da `python app/tools/export_pcb_front.py`. Va rilanciato dopo ogni modifica di `hardware/kicad/ESP-DubSiren.kicad_pcb`.
   - `panel.dart` disegna manopole, encoder, tasti e display e gestisce multitouch, tastiera e rotella. Nessuna scritta oltre alla serigrafia del PCB: le funzioni dei comandi le mostra il display. Le posizioni dei comandi sono costanti in mm prese dal PCB: i tasti sono al centro dello switch, non sull'origine del footprint MX.
