@@ -39,6 +39,10 @@ PanelSettingsSaver panelSettingsSaver;
 // Without bytes from a linked host (the PC sends a keepalive every ~1 s),
 // release remote inputs: HWCDC stays connected while the cable is plugged.
 constexpr uint32_t kHostSilenceTimeoutMs = 3000;
+// HWCDC reports "unplugged" for a tick now and then with the cable in (its
+// count of missed USB frames is never restored): only a loss that lasts
+// unlinks the host.
+constexpr uint32_t kSerialLossMs = 100;
 uint32_t lastHostByteMs = 0;
 // HELLO and rejected commands ask loop() for a STATUS instead of building one
 // themselves: several in a single loop() pass would add up (about 7 ms each).
@@ -319,7 +323,11 @@ void loop() {
     static bool serialWasConnected = false;
     panelInputs.poll();
     pollCommands();
-    const bool serialConnected = Serial.isConnected();
+    static uint32_t lastSerialConnectedMs = 0;
+    const bool connectedNow = Serial.isConnected();
+    if (connectedNow) lastSerialConnectedMs = millis();
+    const bool serialConnected = connectedNow ||
+        (serialWasConnected && millis() - lastSerialConnectedMs < kSerialLossMs);
     if (!serialConnected) {
         if (serialWasConnected || hostLinked) {
             commandParser.resetRemoteInputs();

@@ -275,6 +275,8 @@ the firmware's 8192-byte packet buffer (8182 payload bytes).
 
 La rimozione improvvisa di USB rilascia i comandi remoti momentanei e conserva
 quelli fisici.
+Conta solo una perdita di almeno 100 ms: il driver USB segnala ogni tanto
+"scollegato" per un istante anche con il cavo inserito.
 Lo stesso rilascio avviene se un host collegato non invia byte per 3 s (app
 terminata con il cavo inserito): un host che vuole restare collegato invia una
 riga vuota ogni secondo come keepalive, ignorata dal firmware e senza
