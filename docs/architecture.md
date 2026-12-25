@@ -37,10 +37,10 @@ the state concurrently.
 
 `AudioEngine` includes no USB or PCM5102A dependencies. Its one rendered block
 goes to `I2sPcm5102Sink` only; USB carries no audio. `UsbPacketWriter`, used by
-the main loop, adds the binary framing to STATUS and COMMAND_RESULT packets and
-serializes them with a mutex. Hardware CDC's TX ring is set to 8192 bytes
-before USB startup, so a complete STATUS packet can be queued. The writer
-reserves space for a complete packet and issues one non-blocking write; a short
+the main loop alone, adds the binary framing to STATUS and COMMAND_RESULT
+packets; with one writer it needs no lock. Hardware CDC's TX ring is set to
+8192 bytes before USB startup, so a complete STATUS packet can be queued. The
+writer reserves space for a complete packet and issues one non-blocking write; a short
 write reports failure.
 
 `PanelDisplay` is outside `audioTask`. The main loop reads controller and
@@ -124,16 +124,16 @@ follows effective LFO rate, including Dynamic Sweep; amplitude pulses remain
 active with pitch modulation disabled. Entry into Sonar or a trigger/hold
 activation resets its ping envelope and the LFO even with RETRIGGER off, while
 oscillator phase and delay contents continue. Manual uses the MOD UP gate.
-SAW uses a PolyBLEP ramp and TRIANGLE uses a direct continuous triangle;
-both are continuous carriers with DC blocking. Calibration is
+Calibration is
 centralized in PerformanceConfig.h and does not claim measured hardware fidelity.
 
 SYNDRUM and GUNSHOT are transient modes. A trigger activation event starts their
 independent amplitude envelope; HOLD, the normal LFO, DIVE/RISE and Dynamic
-Sweep do not affect them. Syndrum reuses the oscillator phase for a true sine,
-PolyBLEP-integrated triangle or PolyBLEP square carrier and applies its own
-signed pitch sweep. Gunshot uses a fixed-seed xorshift32 stream that darkens
-through a one-pole low-pass as it decays, over a falling sine thump, saturated. Neither allocates memory or resets the delay.
+Sweep do not affect them. Syndrum reuses the oscillator phase for a true sine
+or a PolyBLEP square carrier and applies its own signed pitch sweep. Gunshot
+uses a fixed-seed xorshift32 stream that darkens through a one-pole low-pass as
+it decays, over a falling sine thump, saturated. Neither allocates memory or
+resets the delay.
 Transitions involving a transient use the same 6 ms transition budget to avoid
 an abrupt boundary.
 

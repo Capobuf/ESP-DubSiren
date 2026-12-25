@@ -525,6 +525,24 @@ float PerformanceController::potValueNormalized(unsigned potNumber) const {
         effectivePot(settings_.pots[potNumber - 1], state), state), 0.0f, 1.0f);
 }
 
+bool PerformanceController::potFill(unsigned potNumber, float &from, float &to) const {
+    const ControlState state = controls_.snapshot();
+    const PotConfig config = potConfig(potNumber);
+    from = 0.0f;
+    to = potValueNormalized(potNumber);
+    // Zones and divisions stand at the middle of their step: fill it whole.
+    if ((config.target == PotTarget::EchoTime && state.tempo.echoSync) ||
+        (config.target == PotTarget::Rate && state.tempo.lfoSync)) to += 0.5f / 4;
+    else if (config.mode == PotMode::Zones)
+        to += 0.5f / (config.target == PotTarget::Pitch ? 3 : rateZoneCount(state));
+    else if (targetDescriptor(config.target)->mapping == MappingType::Bipolar) {
+        from = fminf(to, 0.5f);
+        to = fmaxf(to, 0.5f);
+    }
+    to = fminf(to, 1.0f);
+    return config.target != PotTarget::None;
+}
+
 // The lever needs a cadence: the one-shots (PING, GUNSHOT) have none.
 bool PerformanceController::leverAvailable(const ControlState &state) const {
     return state.mode != SirenMode::Gunshot && state.mode != SirenMode::Syndrum;
@@ -1019,63 +1037,6 @@ void PerformanceController::resetMomentaries() {
     changed();
 }
 
-bool PerformanceController::selectPad(unsigned padNumber) {
-    if (padNumber < 1 || padNumber > 4) return false;
-    selectedPad_ = padNumber - 1;
-    normalizeMenuIndex();
-    changed();
-    return true;
-}
-
-void PerformanceController::stepAssignment(int direction) {
-    ButtonConfig &button = settings_.buttons[selectedPad_];
-    if (button.action != ButtonAction::PlaySound) return;
-    button.sound = static_cast<PanelSound>(wrappedStep(
-        static_cast<int>(button.sound), direction,
-        static_cast<int>(PanelSound::Count)));
-    button.variant = 0;
-    if (!panelSoundSupportsLatch(button.sound)) button.latch = false;
-    ControlState state = controls_.snapshot();
-    if (currentPad_ == selectedPad_)
-        applySound(state, selectedPad_, false);
-    controls_.set(state);
-    commitSettingsChange();
-}
-
-void PerformanceController::stepVariant(int direction) {
-    ButtonConfig &button = settings_.buttons[selectedPad_];
-    if (button.action != ButtonAction::PlaySound) return;
-    button.variant = static_cast<uint8_t>(wrappedStep(button.variant, direction,
-        static_cast<int>(panelSoundVariantCount(button.sound))));
-    ControlState state = controls_.snapshot();
-    if (currentPad_ == selectedPad_)
-        applySound(state, selectedPad_, false);
-    controls_.set(state);
-    commitSettingsChange();
-}
-
-void PerformanceController::toggleSelectedHold() {
-    ButtonConfig &button = settings_.buttons[selectedPad_];
-    if (button.action != ButtonAction::PlaySound ||
-        !panelSoundSupportsLatch(button.sound)) return;
-    button.latch = !button.latch;
-    ControlState state = controls_.snapshot();
-    if (currentPad_ == selectedPad_) {
-        applySound(state, selectedPad_, false);
-        updateGate(state);
-        controls_.set(state);
-    }
-    commitSettingsChange();
-}
-
-bool PerformanceController::configurePad(unsigned padNumber, const String &sound,
-                                         unsigned variant, bool hold) {
-    PanelSound parsed;
-    if (padNumber < 1 || padNumber > 4 || !parseSound(sound, parsed)) return false;
-    return configureButtonSound(padNumber,
-                                parsed, variant, hold);
-}
-
 const char *PerformanceController::padSoundName(unsigned padNumber) const {
     if (padNumber < 1 || padNumber > 4) return "UNKNOWN";
     const ButtonConfig &button = settings_.buttons[padNumber - 1];
@@ -1125,7 +1086,7 @@ bool PerformanceController::configurePotTarget(unsigned potNumber, PotTarget tar
     PanelSettings candidate = settingsTransaction_ ? stagedSettings_ : settings_;
     candidate.pots[potNumber - 1] = continuousPot(target);
     if (!validatePanelSettings(candidate)) return rejectSettingsChange();
-    acceptSettingsCandidate(candidate);
+    acceptSettingsCandidate(candidate, potNumber);
     return true;
 }
 
@@ -1142,7 +1103,7 @@ bool PerformanceController::configurePotMode(unsigned potNumber, PotMode mode) {
         }
     }
     if (!validatePanelSettings(candidate)) return rejectSettingsChange();
-    acceptSettingsCandidate(candidate);
+    acceptSettingsCandidate(candidate, potNumber);
     return true;
 }
 
@@ -1153,7 +1114,7 @@ bool PerformanceController::configurePotRange(unsigned potNumber, float minimum,
     pot.minimum = minimum;
     pot.maximum = maximum;
     if (!validatePanelSettings(candidate)) return rejectSettingsChange();
-    acceptSettingsCandidate(candidate);
+    acceptSettingsCandidate(candidate, potNumber);
     return true;
 }
 
@@ -1163,7 +1124,7 @@ bool PerformanceController::configurePotZones(unsigned potNumber, float low, flo
     PotConfig &pot = candidate.pots[potNumber - 1];
     pot.zones[0] = low; pot.zones[1] = middle; pot.zones[2] = high;
     if (!validatePanelSettings(candidate)) return rejectSettingsChange();
-    acceptSettingsCandidate(candidate);
+    acceptSettingsCandidate(candidate, potNumber);
     return true;
 }
 
@@ -1216,10 +1177,25 @@ void PerformanceController::resetDefaults() {
     settings_ = factoryPanelSettings();
     holdToggle_ = false;
     lockedButton_ = -1;
-    ControlState state = controls_.snapshot();
-    state.tempo = TempoState{};
     tapStarted_ = false;
+    // The selection of power-on.
+    voiceIndex_ = 0;
+    triggerVoiceApplied_ = true;
+    currentPad_ = selectedPad_ = 0;
+    appliedSound_ = PanelSound::Count;
+    appliedVariant_ = 255;
+    soundLatchArmed_ = false;
+    leverPosition_ = 0;
+    // A new state, so that no field is forgotten: it keeps only the Master and
+    // the activations, which the audio engine counts on from where it is.
+    const ControlState previous = controls_.snapshot();
+    ControlState state;
+    state.masterVolume = previous.masterVolume;
+    state.activationSequence = previous.activationSequence;
+    memcpy(state.activationEvents, previous.activationEvents, sizeof(state.activationEvents));
     syncZoneValues(state);
+    for (unsigned index = 0; index < 6; ++index) applyPot(state, index);
+    updateGate(state);  // A key still held keeps playing.
     controls_.set(state);
     commitSettingsChange();
 }
@@ -1252,12 +1228,17 @@ void PerformanceController::updateZoneFlags(ControlState &state) const {
 }
 
 void PerformanceController::acceptSettingsCandidate(
-        const PanelSettings &candidate) {
+        const PanelSettings &candidate, unsigned potNumber) {
     if (settingsTransaction_) {
         stagedSettings_ = candidate;
         return;
     }
     settings_ = candidate;
+    if (potNumber) {
+        ControlState state = controls_.snapshot();
+        applyPot(state, potNumber - 1);
+        controls_.set(state);
+    }
     commitSettingsChange();
 }
 
@@ -1284,6 +1265,7 @@ bool PerformanceController::commitSettingsTransaction() {
     settings_ = stagedSettings_;
     ControlState state = controls_.snapshot();
     syncZoneValues(state);
+    for (unsigned index = 0; index < 6; ++index) applyPot(state, index);
     controls_.set(state);
     commitSettingsChange();
     return true;
@@ -1362,9 +1344,23 @@ void PerformanceController::setPotMode(ControlState &state, unsigned index, PotM
             ? PerformanceConfig::kClassicPitchHz : PerformanceConfig::kClassicRateHz;
         for (unsigned i = 0; i < 3; ++i) pot.zones[i] = defaults[i];
     }
-    if (potReported_[index])
-        applyPotValue(state, effectivePot(pot, state), potPosition_[index]);
+    applyPot(state, index);
     updateZoneFlags(state);
+}
+
+// The knob takes over at once in its new configuration.
+void PerformanceController::applyPot(ControlState &state, unsigned index) {
+    if (potReported_[index])
+        applyPotValue(state, effectivePot(settings_.pots[index], state), potPosition_[index]);
+}
+
+// On the map a new function acts once confirmed: scrolling the list would
+// drag pitch, rate and echo along one after the other.
+void PerformanceController::confirmPotFunction(Row row) {
+    if (row < Row::Pot1 || row > Row::Pot6) return;
+    ControlState state = controls_.snapshot();
+    applyPot(state, selectedPot_);
+    controls_.set(state);
 }
 
 // 1 when every pot that has positions uses them, 0 when none does, -1 if mixed
@@ -1686,6 +1682,7 @@ void PerformanceController::pressMenuItem() {
     const Row row = menuRows_[menuIndex_].row;
     if (menuEditing_) {
         menuEditing_ = false;
+        confirmPotFunction(row);
         if (row == Row::Bpm && !controls_.snapshot().tempo.known)
             setTempoBpm(controls_.snapshot().tempo.bpm);
         if (row == Row::Confirm && resetConfirmed_) {
@@ -1783,6 +1780,7 @@ void PerformanceController::menuBack() {
     // On the map BACK keeps the choice and stays there, without the options.
     if (menuPage_ == MenuPage::Setup) {
         menuEditing_ = false;
+        confirmPotFunction(menuRows_[menuIndex_].row);
         commitSettingsChange();
         return;
     }
@@ -1858,6 +1856,8 @@ void PerformanceController::editMenuItem(Row row, int direction) {
                                              descriptor.absoluteMin, descriptor.absoluteMax);
             if ((row == Row::Minimum && edited < pot.maximum) ||
                 (row == Row::Maximum && edited > pot.minimum)) value = edited;
+            applyPot(state, selectedPot_);
+            controls_.set(state);
             break;
         }
         case Row::Low:
@@ -1869,6 +1869,8 @@ void PerformanceController::editMenuItem(Row row, int direction) {
                                              descriptor.absoluteMin, descriptor.absoluteMax);
             if ((zone == 0 || edited > pot.zones[zone - 1]) &&
                 (zone == 2 || edited < pot.zones[zone + 1])) pot.zones[zone] = edited;
+            applyPot(state, selectedPot_);
+            controls_.set(state);
             break;
         }
         case Row::Action:

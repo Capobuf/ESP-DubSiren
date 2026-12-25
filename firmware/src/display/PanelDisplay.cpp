@@ -256,12 +256,29 @@ void PanelDisplay::drawBanner(const ControlState &state, bool linked) {
     }
     canvas_->fillRoundRect(kBannerX, y, kBannerW, kRowH, kRadius, kGold);
     if (overlayActive_) {
-        // What just moved: name above, value below, the cell is lit too.
+        // What just moved: name above, value below, the cell is lit too. For a
+        // pot the gold fills the banner from the left as the knob opens (#76).
+        float from, to;
+        const bool fills = overlayPot_ && controller_.potFill(overlayPot_, from, to);
+        const uint16_t color = fills ? kGold : kInk;
+        if (fills) canvas_->fillRoundRect(kBannerX, y, kBannerW, kRowH, kRadius, kTrack);
         snprintf(line, sizeof(line), "%s", overlayTitle_);
-        text(kBannerX + 8, y + 13, line, fitted(line, width, &kSmall, 1), kInk);
+        text(kBannerX + 8, y + 13, line, fitted(line, width, &kSmall, 1), color);
         snprintf(line, sizeof(line), "%s", overlayValue_);
         compact(line);
-        text(kBannerX + 8, y + 36, line, fitted(line, width, kValueFonts, 3), kInk);
+        text(kBannerX + 8, y + 36, line, fitted(line, width, kValueFonts, 3), color);
+        if (!fills) return;
+        const int16_t first = kBannerX + static_cast<int16_t>(from * kBannerW + 0.5f);
+        int16_t last = kBannerX + static_cast<int16_t>(to * kBannerW + 0.5f);
+        if (from > 0.0f && last < first + 2) last = first + 2;  // Flat: a mark at the centre.
+        // Swapping the two colours keeps the text readable across the edge; the
+        // black outside the round corners is neither.
+        for (int16_t row = y; row < y + kRowH; ++row)
+            for (int16_t column = first; column < last; ++column) {
+                uint16_t &pixel = canvas_->getBuffer()[row * kWidth + column];
+                if (pixel == kTrack) pixel = kGold;
+                else if (pixel == kGold) pixel = kInk;
+            }
         return;
     }
     snprintf(line, sizeof(line), "%s", controller_.voiceName());

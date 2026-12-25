@@ -78,6 +78,9 @@ public:
     float potValueNormalized(unsigned pot) const {
         return performance_.potValueNormalized(pot);
     }
+    bool potFill(unsigned pot, float &from, float &to) const {
+        return performance_.potFill(pot, from, to);
+    }
     unsigned selectedPad() const { return performance_.selectedPad(); }
     unsigned currentPad() const { return performance_.currentPad(); }
     int activePad() const { return performance_.activePad(); }

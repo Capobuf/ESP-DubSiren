@@ -44,16 +44,10 @@ public:
     void rotateEncoder(int direction, uint32_t nowUs = micros());
     void resetMomentaries();
 
-    bool selectPad(unsigned padNumber);
     bool savePad(unsigned padNumber);
     bool recallPad(unsigned padNumber);
     bool importPatch(unsigned padNumber, const SoundPatch &patch);
     bool patchDirty(unsigned padNumber) const;
-    void stepAssignment(int direction);
-    void stepVariant(int direction);
-    void toggleSelectedHold();
-    bool configurePad(unsigned padNumber, const String &sound,
-                      unsigned variant, bool hold);
 
     bool configurePotTarget(unsigned potNumber,
                             PotTarget target);
@@ -123,6 +117,9 @@ public:
     // Mod Up only acts in MANUAL; with any other shape its key taps the tempo.
     bool modUpTaps() const;
     float potValueNormalized(unsigned potNumber) const;
+    // What a pot has opened of its travel, 0..1: a whole step per zone or
+    // division, from the centre outwards if bipolar. False without a function.
+    bool potFill(unsigned potNumber, float &from, float &to) const;
     // What a pot does now: its assignment, or its stand-in for the current sound.
     PotConfig potConfig(unsigned potNumber) const;
     float classicPitchHz(unsigned index) const;
@@ -178,12 +175,15 @@ private:
     void rebuildMenuView() const;
     const char *rowHelp(Row row, const ControlState &state) const;
     void setPotMode(ControlState &state, unsigned index, PotMode mode);
+    void applyPot(ControlState &state, unsigned index);
+    void confirmPotFunction(Row row);
     int allPotsZoned() const;
     void addMenuRow(Row row, const char *key, const char *label,
                     const char *value = "") const;
     void commitSettingsChange();
     void updateZoneFlags(ControlState &state) const;
-    void acceptSettingsCandidate(const PanelSettings &candidate);
+    // potNumber: the pot (1..6) the candidate reconfigures, 0 for none.
+    void acceptSettingsCandidate(const PanelSettings &candidate, unsigned potNumber = 0);
     float currentTargetNormalized(const PotConfig &config,
                                   const ControlState &state) const;
     void applyPotValue(ControlState &state, const PotConfig &config,

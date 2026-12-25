@@ -46,7 +46,9 @@ SWEEP, LFO DEPTH, or NONE). No number is shown in the cell. A key cell shows its
 Play Sound pad its sound), gold while pressed, red while latched
 (Hold, Echo Loop, a pad held on); Tap Tempo shows the BPM. The gold banner, across the whole width, shows the current sound, named as on its key, USB
 when linked and, outside FLAT, the echo filter in its lower-left corner; a moved pot lights its cell and the banner shows the
-controller's title and value for 1100 ms. Persistence and device errors turn
+controller's title and value for 1100 ms, while the gold fills it from the left as
+the knob opens (#76): one step per zone or tempo division, from the centre
+outwards for a bipolar function. Persistence and device errors turn
 the banner red. Labels and values come from the C++ controller; Python does
 not implement a second selector or any DSP.
 
@@ -82,7 +84,8 @@ shape (`SALE PIANO, CADE DI COLPO` for SIREN), each sound of SUONO, each pot
 function and key action on the map. Submenus expose only applicable fields and
 the controller supplies the page title, ordered rows, labels, values and
 footer. Moving a pot on any other page updates the footer without replacing
-the menu. RIPRISTINA requires an explicit SI confirmation.
+the menu. RIPRISTINA requires an explicit SI confirmation; the siren then plays
+as after a power cycle with the factory settings and the knobs where they are.
 
 While Menu is open, BTN4 (the key under the encoder) is BACK, whatever its
 assigned action: it ends editing like the push (a Reset confirmation is
