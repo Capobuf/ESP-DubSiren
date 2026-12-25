@@ -3,7 +3,6 @@
 // audioTask(). Dart never enters the audio path.
 import 'dart:async';
 import 'dart:ffi';
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:ffi/ffi.dart';
@@ -19,11 +18,9 @@ import 'siren_native.dart' as siren;
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Full screen like the panel; system bars come back with a swipe.
-  if (Platform.isAndroid) await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-  // Android: filesDir, the same file the Kotlin app saved.
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  // filesDir, the same file the Kotlin app saved.
   final directory = await getApplicationSupportDirectory();
-  // shortcut: fopen() takes the path in the ANSI code page on Windows; fine
-  // for an ASCII profile path, switch to wide paths if a user's is not.
   siren.init('${directory.path}/panel_settings.bin');
   final controller = PanelController(await SharedPreferences.getInstance(), await PcbArt.load());
   // Like the first ADC scan after boot: every pot reports where it sits.
@@ -62,11 +59,7 @@ class _SirenAppState extends State<SirenApp> {
         onShow: _start,
         onHide: _stop,
         // Focus lost (system dialog, other window): no key stays held.
-        onInactive: widget.controller.releaseAll,
-        onExitRequested: () async {
-      _stop();
-      return ui.AppExitResponse.exit;
-    });
+        onInactive: widget.controller.releaseAll);
     _start();
   }
 

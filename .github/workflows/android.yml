@@ -1,9 +1,9 @@
 name: Android APK
 
 # Builds the Flutter simulator APK (app/) on every change to the app or the
-# shared firmware sources. Pushes and manual runs also publish it as a GitHub
-# Release (one installable .apk), keeping only the two newest; pull requests
-# only build.
+# shared firmware sources. Pushes to main and manual runs also publish it as a
+# GitHub Release (one installable .apk), keeping only the two newest; other
+# branches and pull requests only build.
 
 on:
   push:
@@ -31,7 +31,7 @@ jobs:
     permissions:
       contents: write
     env:
-      PUBLISH: ${{ github.event_name != 'pull_request' }}
+      PUBLISH: ${{ github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v4

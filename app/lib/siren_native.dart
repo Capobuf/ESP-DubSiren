@@ -1,11 +1,9 @@
 // dart:ffi surface of the shared siren core (native/siren_core.h).
 import 'dart:ffi';
-import 'dart:io';
 
 import 'package:ffi/ffi.dart';
 
-final DynamicLibrary _lib =
-    DynamicLibrary.open(Platform.isWindows ? 'siren_core.dll' : 'libsiren_core.so');
+final DynamicLibrary _lib = DynamicLibrary.open('libsiren_core.so');
 
 /// Pot channels as wired to the 74HC4051: 0..5 = POT1..POT6, 6 = rear Master.
 const int masterChannel = 6;

@@ -1,7 +1,7 @@
 #pragma once
 
 // Minimal Arduino/FreeRTOS surface needed to compile the shared firmware
-// sources (audio, control, display) on the host apps and the native tests.
+// sources (audio, control, display) in the app and the native tests.
 // It has a real mutex (UI thread and audio thread share the
 // ControlStore) and the String operations used by display/PanelDisplay.cpp.
 
@@ -27,11 +27,6 @@ inline uint32_t millis() {
 }
 
 inline void delay(uint32_t) {}
-
-#if defined(_MSC_VER)
-// GCC/Clang builtin used by Adafruit GFX (GFXcanvas16::byteSwap).
-#define __builtin_bswap16 _byteswap_ushort
-#endif
 
 constexpr float TWO_PI = 6.2831853071795864769f;
 inline double radians(double degrees) { return degrees * 0.017453292519943295; }

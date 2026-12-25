@@ -1,6 +1,6 @@
 # DubSiren (Flutter)
 
-Simulatore della sirena per Windows e Android, in un'unica app Flutter. Suono,
+Simulatore della sirena per Android, in Flutter. Suono,
 logica e display vengono dagli stessi sorgenti C++ del firmware, compilati
 senza modifiche. In Dart non c'è logica della sirena. L'app offre solo i
 comandi del pannello fisico: sei pot frontali, quattro tasti momentanei,
@@ -13,38 +13,30 @@ compare: resta al massimo, e il livello è il volume del sistema.
 | Nucleo C (persistenza, pot come l'ADC, render, framebuffer) | `native/siren_core.{h,cpp}` |
 | DSP, controller, display | `firmware/src/audio`, `control`, `display/PanelDisplay.cpp`, compilati da `native/CMakeLists.txt` |
 | Stub Arduino/FreeRTOS, framebuffer al posto dell'ST7789 | `native/stubs/`, usati anche da `tests/native/run.py` |
-| Uscita audio | `native/audio_miniaudio.cpp` (Windows, miniaudio 0.11.26), `native/audio_aaudio.cpp` (Android) |
+| Uscita audio (AAudio) | `native/audio_aaudio.cpp` |
 | Binding `dart:ffi` | `lib/siren_native.dart` |
-| Pannello, gesti, tastiera e rotella | `lib/panel.dart` |
+| Pannello e gesti | `lib/panel.dart` |
 | Faccia del PCB | `lib/pcb_art.dart`, `assets/pcb_front.json` |
 
 ## Build
 
-Requisiti: Flutter stable 3.50.1 (la CI usa la stessa versione). Per Windows,
-Visual Studio 2022 o Build Tools con il carico "Sviluppo di applicazioni
-desktop con C++". Per Android, Android SDK e JDK 17: NDK e CMake li installa
-Gradle al primo build.
+Requisiti: Flutter stable 3.50.1 (la CI usa la stessa versione), Android SDK e
+JDK 17. NDK e CMake li installa Gradle al primo build.
 
 ```powershell
 cd app
-flutter build windows --release
 flutter build apk --release
 ```
 
-- Windows: `build\windows\x64\runner\Release\dubsiren.exe`, con accanto
-  `siren_core.dll`.
-- Android: `build\app\outputs\flutter-apk\app-release.apk`, da installare con
-  `adb -s <seriale> install -r build\app\outputs\flutter-apk\app-release.apk`.
+L'APK è `build\app\outputs\flutter-apk\app-release.apk`, da installare con
+`adb -s <seriale> install -r build\app\outputs\flutter-apk\app-release.apk`.
 
 Ogni 5 s l'app scrive lo stato audio: frequenza, buffer, underrun, tempo di
-render del blocco. Su Windows compare nella console di
-`flutter run -d windows --release`. Su Android si legge con
-`adb logcat -s DubSiren flutter`: il tag `DubSiren` riporta anche l'apertura
-dello stream e ogni underrun. miniaudio non conta gli underrun: su Windows
-compare `xrun -1`. Su Android, AAudio parte in low latency con due burst di
-buffer e aggiunge un burst a ogni underrun. Se il dispositivo non apre lo
-stream a 48 kHz, compare `(!48k)`: il DSP resta a 48 kHz e l'intonazione
-cambierebbe.
+render del blocco. Si legge con `adb logcat -s DubSiren flutter`: il tag
+`DubSiren` riporta anche l'apertura dello stream e ogni underrun. AAudio parte
+in low latency con due burst di buffer e aggiunge un burst a ogni underrun. Se
+il dispositivo non apre lo stream a 48 kHz, compare `(!48k)`: il DSP resta a
+48 kHz e l'intonazione cambierebbe.
 
 Gli underrun dei primi 200 ms dopo l'avvio dello stream vengono contati ma non
 allungano il buffer (log `while settling, buffer kept`): sullo Xiaomi Pad 5
@@ -57,7 +49,7 @@ underrun ignorato in 3. Per questo lo stato può riportare `xrun 1` con
 
 ## Firma e APK pronta
 
-La build release Android è firmata con la chiave release del progetto se
+La build release è firmata con la chiave release del progetto se
 esiste `%USERPROFILE%\.dubsiren-signing\signing.properties` (`storeFile`,
 `storePassword`, `keyAlias`, `keyPassword`), altrimenti con la chiave debug
 locale. Chiave e password stanno solo lì e nei secret GitHub
@@ -75,9 +67,9 @@ pot e la scelta del display ingrandito ripartono dai valori iniziali, una
 volta.
 
 Il workflow [Android APK](../.github/workflows/android.yml) compila l'APK a
-ogni push che tocca `app/` o i sorgenti firmware condivisi, su qualunque
-branch, e negli avvii manuali (Actions → Android APK → Run workflow) la
-pubblica come GitHub Release `apk-<numero>`, con il file
+ogni push che tocca `app/` o i sorgenti firmware condivisi. Dai push su `main`
+e dagli avvii manuali (Actions → Android APK → Run workflow, anche su un altro
+branch) la pubblica come GitHub Release `apk-<numero>`, con il file
 `DubSiren-<numero>-<commit>.apk` da scaricare e aprire sul dispositivo. Restano
 solo le due release APK più recenti.
 
@@ -115,7 +107,7 @@ la funzione di ogni comando si legge sul display.
 |---|---|
 | Trascinamento verticale su un pot | rotazione; 55 mm di trascinamento = corsa di 300° (PTV111) |
 | Due dita sulla stessa manopola, ruotate | la manopola gira dello stesso angolo della linea tra le dita, come afferrandola; il secondo dito la prende anche fino a 8 mm fuori dal bordo |
-| Rotazione attorno all'encoder | scatti da 20° (PEC11R-4120F-S0018: 18 scatti/giro), con vibrazione a ogni scatto su Android |
+| Rotazione attorno all'encoder | scatti da 20° (PEC11R-4120F-S0018: 18 scatti/giro), con vibrazione a ogni scatto |
 | Tocco al centro dell'encoder | push |
 | Tocco su un tasto | MX2A premuto finché il dito resta giù |
 | Doppio tocco sul display | scala reale o ingrandito; ingrandito in automatico se il pannello è disegnato sotto 1,2 volte la grandezza reale |
@@ -123,19 +115,11 @@ la funzione di ogni comando si legge sul display.
 Il multitouch permette le combinazioni dell'hardware: tasto tenuto più
 rotazione dell'encoder (leva del RATE), push più rotazione (filtro
 dell'eco: un dito al centro, uno sulla ghiera), push più tasto, più tasti insieme, più
-pot insieme (un dito ciascuno). Con il mouse, che è un solo puntatore, gli
-stessi comandi rispondono anche a:
-
-| Input | Equivalente fisico |
-|---|---|
-| Tasti 1-4 tenuti premuti | tasti MX SW1-SW4 |
-| Spazio tenuto premuto | push dell'encoder |
-| Rotella su un pot | rotazione, 10° per scatto, su = orario |
-| Rotella sull'encoder | uno scatto per scatto, su = orario |
+pot insieme (un dito ciascuno).
 
 Pot e Master passano dallo stesso percorso di `PanelInputs.cpp`: la posizione
-diventa millivolt interi sui massimi nominali del partitore (2672,1 mV per i
-pot, 2244,9 mV per il Master), con la soglia di variazione di 8 mV. Il Master
+diventa millivolt interi sulla corsa garantita su ogni PCB (da 86 a 2436 mV, 1971
+per il Master), con la soglia di variazione di 8 mV. Il Master
 parte da zero e all'avvio viene portato a fine corsa. Le posizioni delle
 manopole restano salvate, come su un pot fisico spento. Le impostazioni del
 pannello (`PanelSettings`) si salvano come blob binario identico a quello in
@@ -149,9 +133,7 @@ schema viene scartato all'avvio: valgono le impostazioni di fabbrica.
 - Verso dell'encoder: orario = NEXT. Sull'hardware resta da verificare
   (`docs/standalone.md`).
 - La scelta automatica del display ingrandito usa i pixel logici nominali
-  (160 dpi Android, 96 dpi Windows), non i dpi misurati dello schermo.
-- Su Windows il percorso del file delle impostazioni passa a `fopen` nella
-  code page ANSI: va bene finché il profilo utente ha un percorso ASCII.
+  (160 dpi), non i dpi misurati dello schermo.
 - Diametro della manopola SAK-023, colore del PCB del modulo display, altezze
   delle parti e keycap (ancora senza MPN) sono solo rappresentazioni visive.
 - USB/PC, I2S e STATUS non esistono nell'app: l'uscita è l'audio del sistema.

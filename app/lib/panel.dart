@@ -4,18 +4,12 @@
 // momentary keys, encoder turn (detented) and push. The rear Master is held
 // at full scale; the level is the system volume.
 //
-// Without a touch screen (one mouse pointer) the same controls also answer to
-// the keyboard and the wheel: keys 1-4 held = MX keys, space = encoder push,
-// wheel over a pot or the encoder = rotation.
-//
 // Depth: light from the top left, camera slightly in front of the panel, so
 // tall parts show their top shifted up and their side towards the viewer.
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -74,15 +68,6 @@ const double _dragMmFullTravel = 55;
 const double _twistReach = 8;
 const double _defaultPot = 0.5;
 const int _zoomUnset = -1;
-// One wheel notch on a pot: 10 degrees of the 300-degree travel.
-const double _wheelPotStep = 10 / _potTravel;
-
-const List<LogicalKeyboardKey> _keyboardKeys = [
-  LogicalKeyboardKey.digit1,
-  LogicalKeyboardKey.digit2,
-  LogicalKeyboardKey.digit3,
-  LogicalKeyboardKey.digit4,
-];
 
 enum _Kind { pot, key, encTurn, encPush, display }
 
@@ -117,7 +102,7 @@ class PanelController extends ChangeNotifier {
   final SharedPreferences _prefs;
   final PcbArt _art;
   final List<double> positions;
-  final List<int> _keyPointers = List.filled(4, 0); // fingers or keyboard keys holding each MX key
+  final List<int> _keyPointers = List.filled(4, 0); // fingers holding each MX key
   int _encoderPointers = 0;
   int _encoderDetents = 0;
   final Map<int, _Grab> _grabs = {};
@@ -126,7 +111,6 @@ class PanelController extends ChangeNotifier {
   int _zoomSetting; // -1 auto, 0 real, 1 zoom
   bool _zoomDisplay = false;
   DateTime _lastDisplayTap = DateTime.fromMillisecondsSinceEpoch(0);
-  final Set<LogicalKeyboardKey> _heldKeys = {};
 
   ui.Image? display;
   // Board, desk and shadows rasterized once, like the Kotlin background bitmap:
@@ -165,7 +149,6 @@ class PanelController extends ChangeNotifier {
       siren.setEncoderPressed(false);
     }
     _grabs.clear();
-    _heldKeys.clear();
     notifyListeners();
   }
 
@@ -243,7 +226,7 @@ class PanelController extends ChangeNotifier {
     return const Rect.fromLTRB(_dispL, _modY - _dispHalfH - lift, _dispR, _modY + _dispHalfH - lift);
   }
 
-  // ---- Pointers (touch and mouse) ----
+  // ---- Pointers ----
 
   void pointerDown(int pointer, Offset position) {
     final x = position.dx;
@@ -341,39 +324,6 @@ class PanelController extends ChangeNotifier {
         break;
     }
     notifyListeners();
-  }
-
-  /// Wheel over a pot or the encoder: one notch = 10 degrees or one detent.
-  void wheel(Offset position, double dy) {
-    if (dy == 0) return;
-    final direction = dy < 0 ? 1 : -1; // wheel up = clockwise
-    final px = _mx(position.dx);
-    final py = _my(position.dy);
-    if (_distance(px - _encX, py - _encY) <= _encR + 6) {
-      _detent(direction);
-      return;
-    }
-    for (var i = 0; i < 6; ++i) {
-      if (_distance(px - _potX[i], py - _potY[i]) <= _potSkirtR + 3) {
-        _setPot(i, positions[i] + direction * _wheelPotStep);
-        savePositions();
-        return;
-      }
-    }
-  }
-
-  /// Keyboard: 1-4 held = MX keys, space = encoder push. Returns true if used.
-  bool key(KeyEvent event) {
-    final index = _keyboardKeys.indexOf(event.logicalKey);
-    final isSpace = event.logicalKey == LogicalKeyboardKey.space;
-    if (index < 0 && !isSpace) return false;
-    if (event is KeyDownEvent && _heldKeys.add(event.logicalKey)) {
-      isSpace ? _pressEncoder() : _pressKey(index);
-    } else if (event is KeyUpEvent && _heldKeys.remove(event.logicalKey)) {
-      isSpace ? _releaseEncoder() : _releaseKey(index);
-      notifyListeners();
-    }
-    return true;
   }
 
   void _pressKey(int i) {
@@ -705,33 +655,26 @@ class _PanelPainter extends CustomPainter {
   bool shouldRepaint(_PanelPainter oldDelegate) => oldDelegate.c != c;
 }
 
-/// The panel: painter plus raw pointer, wheel and keyboard input.
+/// The panel: painter plus raw pointer input.
 class PanelView extends StatelessWidget {
   const PanelView({super.key, required this.controller});
   final PanelController controller;
 
   @override
   Widget build(BuildContext context) {
-    // shortcut: nominal logical pixels per real mm (160 dpi Android, 96 dpi
-    // desktop), not the screen's measured dpi; only picks the auto zoom.
-    final logicalPerMm = (Platform.isAndroid ? 160 : 96) / 25.4;
-    return Focus(
-      autofocus: true,
-      onKeyEvent: (_, event) => controller.key(event) ? KeyEventResult.handled : KeyEventResult.ignored,
-      child: LayoutBuilder(builder: (context, constraints) {
-        controller.layout(constraints.biggest, logicalPerMm, View.of(context).devicePixelRatio);
-        return Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: (e) => controller.pointerDown(e.pointer, e.localPosition),
-          onPointerMove: (e) => controller.pointerMove(e.pointer, e.localPosition),
-          onPointerUp: (e) => controller.pointerUp(e.pointer),
-          onPointerCancel: (e) => controller.pointerUp(e.pointer),
-          onPointerSignal: (e) {
-            if (e is PointerScrollEvent) controller.wheel(e.localPosition, e.scrollDelta.dy);
-          },
-          child: CustomPaint(painter: _PanelPainter(controller), size: constraints.biggest),
-        );
-      }),
-    );
+    // shortcut: nominal logical pixels per real mm (160 dpi), not the screen's
+    // measured dpi; only picks the auto zoom.
+    const logicalPerMm = 160 / 25.4;
+    return LayoutBuilder(builder: (context, constraints) {
+      controller.layout(constraints.biggest, logicalPerMm, View.of(context).devicePixelRatio);
+      return Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (e) => controller.pointerDown(e.pointer, e.localPosition),
+        onPointerMove: (e) => controller.pointerMove(e.pointer, e.localPosition),
+        onPointerUp: (e) => controller.pointerUp(e.pointer),
+        onPointerCancel: (e) => controller.pointerUp(e.pointer),
+        child: CustomPaint(painter: _PanelPainter(controller), size: constraints.biggest),
+      );
+    });
   }
 }

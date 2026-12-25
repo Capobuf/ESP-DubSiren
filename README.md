@@ -19,7 +19,7 @@ Dynamic Sweep, forme LFO aggiuntive, Tone/Contour ed Echo Color/Loop/Spin sono
 opzioni dello stesso layout, raggiungibili dal menu; Sonar emette ping
 pulsanti con cadenza regolata da Rate.
 Il DSP/control C++ è condiviso da firmware
-e [app simulatore](app/README.md) per Windows e Android. Tarature, fonti e limiti sono in [controls](docs/controls.md);
+e [app simulatore](app/README.md) per Android. Tarature, fonti e limiti sono in [controls](docs/controls.md);
 le verifiche della revisione sono in [baseline validation](docs/baseline-validation.md).
 
 ## Requisiti
@@ -69,7 +69,7 @@ PCM5102A FMT -> GND
 ## Uso
 
 Per provare la sirena senza hardware si usa l'[app simulatore](app/README.md)
-per Windows e Android, che compila gli stessi sorgenti C++ del firmware.
+per Android, che compila gli stessi sorgenti C++ del firmware.
 
 La superficie predefinita (configurazione A, #72) presenta PITCH, RATE,
 CHARACTER (il carattere della voce attiva), ECHO TIME, ECHO FEEDBACK ed
@@ -117,8 +117,8 @@ di sweep e verificare che restino sotto 10.000 µs per blocco.
 
 ## App simulatore
 
-[app](app/README.md) è il simulatore della sirena e dell'ESP32, un'unica app
-Flutter per Windows e Android. Compila gli stessi sorgenti `firmware/src` audio,
+[app](app/README.md) è il simulatore della sirena e dell'ESP32, un'app
+Flutter per Android. Compila gli stessi sorgenti `firmware/src` audio,
 control e display, e riproduce il pannello fisico con le misure del PCB.
 
 ## Hardware
