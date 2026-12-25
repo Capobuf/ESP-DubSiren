@@ -7,7 +7,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <filesystem>
 #include <memory>
 #include <string>
 
@@ -34,13 +33,6 @@ std::unique_ptr<Siren> siren;
 
 std::string settingsPath;
 PanelSettingsSaver panelSettingsSaver;
-
-// Replaces an existing file on every platform (Windows rename() refuses to).
-bool replaceFile(const std::string &from, const std::string &to) {
-    std::error_code error;
-    std::filesystem::rename(from, to, error);
-    return !error;
-}
 
 void loadPanelSettings() {
     FILE *file = fopen(settingsPath.c_str(), "rb");
@@ -71,7 +63,7 @@ void savePanelSettingsIfNeeded(bool immediate = false) {
     FILE *file = fopen(temporary.c_str(), "wb");
     bool ok = file != nullptr && fwrite(&settings, 1, sizeof(settings), file) == sizeof(settings);
     if (file != nullptr) ok = fclose(file) == 0 && ok;
-    if (ok) ok = replaceFile(temporary, settingsPath);
+    if (ok) ok = rename(temporary.c_str(), settingsPath.c_str()) == 0;
     panelSettingsSaver.written(parser, ok, millis());
 }
 
@@ -84,8 +76,11 @@ int lastMillivolts[PanelAdc::kChannels] = {-1, -1, -1, -1, -1, -1, -1};
 void physicalPot(unsigned channel, float position) {
     if (channel >= PanelAdc::kChannels) return;
     const float travel = fminf(1.0f, fmaxf(0.0f, position));
+    // One threshold past the ends, as on every PCB: a slow turn reaches them.
+    const float low = PanelAdc::kMinimumMv - PanelAdc::kThresholdMv;
+    const float high = PanelAdc::maximumMv(channel) + PanelAdc::kThresholdMv;
     PanelAdc::report(siren->parser, channel,
-                     static_cast<int>(lroundf(travel * PanelAdc::maximumMv(channel))),
+                     static_cast<int>(lroundf(low + travel * (high - low))),
                      lastMillivolts[channel]);
 }
 

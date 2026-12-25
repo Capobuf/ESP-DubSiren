@@ -224,7 +224,7 @@ def main():
             elif "F.SilkS" in layers:
                 silk.append([round(stroke_width(node), 3)] + flat(pts))
         elif tag == "gr_text" and "F.SilkS" in layers_of(node):
-            texts.append(text_entry(node, identity, 0.0))
+            texts.append(text_entry(node, identity))
         elif tag == "footprint":
             export_footprint(node, edges, pads, silk, texts)
 
@@ -250,7 +250,7 @@ def main():
           f"{len(tracks)} tracks, {len(vias)} vias, {len(pads)} pads, {len(silk)} silk, {len(texts)} texts")
 
 
-def text_entry(node, transform, footprint_rotation):
+def text_entry(node, transform):
     at = nums(child(node, "at"))
     x, y = transform(at[0], at[1])
     rotation = at[2] if len(at) > 2 else 0.0
@@ -287,9 +287,8 @@ def export_footprint(node, edges, pads, silk, texts):
         elif tag in ("fp_text", "property") and "F.SilkS" in layers:
             if child(item, "hide") or (child(item, "effects") and "hide" in child(item, "effects")):
                 continue
-            entry = text_entry(item, transform, frot)
+            entry = text_entry(item, transform)
             if entry[5] == "${REFERENCE}":
-                ref = child(node, "property")
                 entry[5] = next(p[2] for p in children(node, "property") if p[1] == "Reference")
             texts.append(entry)
         elif tag == "pad":

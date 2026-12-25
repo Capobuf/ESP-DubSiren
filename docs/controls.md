@@ -238,8 +238,8 @@ fabbrica 0,62 del pitch); MODULATION 0 esclude la modulazione.
 ### Lickshot articolato (#5)
 
 Le varianti sono due, entrambe nella lista dei suoni del pannello e
-selezionabili anche con PAD_CONFIG. La variante 0 SHOT ROLL è il LICKSHOT
-della lista e del pad 3 di fabbrica (#72): un colpo, che si ripete a Rate Hz
+selezionabili anche con `PANEL BUTTON <n> SOUND`. La variante 0 SHOT ROLL è il
+LICKSHOT della lista e del pad 3 di fabbrica (#72): un colpo, che si ripete a Rate Hz
 finché gate/Hold sono attivi. La variante 1 HORN (LICKSHOT HORN) sostiene
 senza LFO. Il pitch del colpo decade indipendentemente da Rate e dalla durata
 sonora.
@@ -308,7 +308,9 @@ sulla loro voce e con le altre l'overlay mostra STORED - N/A.
 La posizione fisica dei pot prevale. Al cambio di pad, di suono o di variante,
 al richiamo di una patch e all'accensione, ogni pot di voce già letto (PITCH,
 RATE, CHARACTER e gli altri, non quelli dell'eco) applica la sua posizione,
-già dal primo colpo. Il resto della patch resta quello salvato. I pot
+già dal primo colpo. Lo stesso fa un pot, anche dell'eco, quando ne cambiano i
+valori o la funzione: i valori si sentono mentre si girano, la funzione alla
+conferma. Il resto della patch resta quello salvato. I pot
 dell'eco tengono il loro valore anche se il suono cambia. Al passaggio FREE /
 SYNC, del LFO o dell'eco, RATE o ECHO TIME riprendono la posizione del pot.
 

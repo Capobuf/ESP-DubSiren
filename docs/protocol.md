@@ -66,11 +66,6 @@ Playable-panel commands (additive in firmware 0.8.0):
 PAD <1..4> 0|1
 ENCODER_SWITCH 0|1
 ENCODER_ROTATE PREV|NEXT
-PAD_SELECT <1..4>
-PAD_ASSIGN PREV|NEXT
-PAD_VARIANT PREV|NEXT
-PAD_HOLD_TOGGLE
-PAD_CONFIG <1..4> SIREN|TWO_TONE|LICKSHOT|PING|GUNSHOT|TEST_TONE <variant-index> 0|1
 PANEL_RESET
 ```
 
@@ -110,9 +105,12 @@ mapping and musical ranges are applied only by the shared C++
 controller. Configuration commands validate a complete candidate before
 mutation; invalid ranges, ZONES on a target other than Pitch or Rate and
 invalid sound/latch combinations are rejected atomically. `PANEL POT ... TARGET`
-resets that pot to the target's continuous default range. `PANEL BUTTON ...
-SOUND`, `PAD_CONFIG`, `PANEL SAVE` and `PANEL RECALL` are rejected unless the
-button's action is PLAY_SOUND. Existing semantic `SET` commands remain
+resets that pot to the target's continuous default range. A reconfigured pot
+applies its last position at once (all six after `PANEL COMMIT`). `PANEL
+RESET_DEFAULTS` also restores the sound of power-on, except the Master.
+`PANEL BUTTON ... SOUND` stores the family, variant and latch of a button; like
+`PANEL SAVE` and `PANEL RECALL` it is rejected unless the button's action is
+PLAY_SOUND. Existing semantic `SET` commands remain
 available for development.
 `PANEL BEGIN` stages the following configuration commands; `PANEL COMMIT`
 validates and applies them together and `PANEL CANCEL` discards them, so a
@@ -120,9 +118,9 @@ rejected field cannot partially replace the running configuration.
 
 The encoder menu opens on release of an unconsumed click.
 While a physical Trigger or Play Sound button is held, Home rotation moves
-the up/down lever: it drives `modUp`/`modDown` (MOD UP/DOWN in MANUAL, a
-one-octave bend with the other shapes) and returns to the centre when the
-final relevant button is released.
+the up/down lever: in MANUAL it drives `modUp`/`modDown`, with the other shapes
+it doubles or halves the Rate (`rateScale`; PING and GUNSHOT have none). It
+returns to the centre when the final relevant button is released.
 Free rotation steps the sound of the last pressed Play Sound pad, and the
 Trigger voice when the selected button is a Trigger.
 
@@ -140,7 +138,6 @@ gives them.
 `TRIGGER`, `HOLD`, `MOD_UP`, `MOD_DOWN`, `ECHO_CUT` and `ECHO_SPIN` are kept as
 remote states OR-ed with the panel buttons, so a later panel event does not
 cancel them; `PANEL_RESET`, USB loss and host silence clear them.
-`PAD_CONFIG` stores the family, variant and latch of a Play Sound button.
 
 The controller stores a monotonically increasing activation sequence and a
 small circular queue of the configurations that caused recent attacks. The
@@ -154,9 +151,7 @@ Rate control: with ZONES they are quantized with 0.015 hysteresis and select
 the configured zone values; with CONTINUOUS they map to 80-1600 Hz and
 0.15-20 Hz. Direct enum commands remain supported; MEDIUM is retained as an
 alias for MID. `SET CLASSIC_MOD MANUAL` selects the MANUAL zone, which takes
-effect while a pot is assigned to Rate in ZONES mode. SAW and TRIANGLE are
-tonal carriers; they use the normal Tune, LFO, Dynamic Sweep, bend,
-gate and echo paths.
+effect while a pot is assigned to Rate in ZONES mode.
 ECHO_FILTER is an atomic bipolar macro with a central FLAT bypass; explicit
 HPF_HZ/LPF_HZ commands disable that bypass. Other controls retain physical units.
 `SET MODE` accepts every mode and changes only the oscillator: unlike choosing

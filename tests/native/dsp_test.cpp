@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -377,11 +378,9 @@ void testPadController() {
     assert(parser.parse("ENCODER_SWITCH 0"));
     assert(parser.panelMenuRevision() == menuBefore + 1);
 
-    assert(parser.parse("PAD_SELECT 1"));
-    assert(parser.parse("PAD_HOLD_TOGGLE"));
+    assert(parser.parse("PANEL BUTTON 1 SOUND SIREN 0 1"));
     assert(parser.padHold(1));
-    assert(parser.parse("PAD_SELECT 3"));
-    assert(parser.parse("PAD_ASSIGN NEXT"));
+    assert(parser.parse("PANEL BUTTON 3 SOUND PING 0 0"));
     assert(strcmp(parser.padSoundName(3), "PING") == 0);
     assert(parser.padHold(1));
     assert(store.snapshot().mode == SirenMode::Sine2);
@@ -390,10 +389,8 @@ void testPadController() {
     assert(parser.padHold(1));
     assert(parser.parse("PAD 3 0"));
 
-    assert(parser.parse("PAD_CONFIG 3 PING 0 0"));
-    assert(strcmp(parser.padSoundName(3), "PING") == 0);
     assert(!parser.padHoldSupported(3));
-    assert(!parser.parse("PAD_CONFIG 3 PING 0 1"));
+    assert(!parser.parse("PANEL BUTTON 3 SOUND PING 0 1"));
 }
 
 void testQueuedPadActivation() {
@@ -630,8 +627,8 @@ void testExtendedEncoderGestures() {
     assert(parser.parse("PANEL BUTTON 3 SOUND SIREN 0 0"));
     for (unsigned pad = 1; pad <= 4; ++pad) {
         char command[24];
-        snprintf(command, sizeof(command), "PAD_SELECT %u", pad);
-        assert(parser.parse(command));
+        snprintf(command, sizeof(command), "PAD %u 1", pad); assert(parser.parse(command));
+        snprintf(command, sizeof(command), "PAD %u 0", pad); assert(parser.parse(command));
         const float depth = store.snapshot().lfoDepthOctaves;
         const float tune = store.snapshot().tuneHz;
         const unsigned sequence = store.snapshot().activationSequence;
@@ -1348,7 +1345,7 @@ void testClassicControls() {
     CommandParser parser(store);
     assert(classicKeys(parser));
     // BTN1 is a Trigger here, not a configurable sound pad.
-    assert(!parser.parse("PAD_CONFIG 1 LICKSHOT 0 0"));
+    assert(!parser.parse("PANEL BUTTON 1 SOUND LICKSHOT 0 0"));
     // The Trigger voice starts on SIREN, walks the one sound list of the
     // panel and wraps. The banner names each sound as the keys and the menu do.
     static const struct { SirenMode mode; const char *name; } voices[] = {
@@ -1868,7 +1865,7 @@ void testTwoTonePitchTrajectories() {
                 assert(parser.parse("SET MODE SQUARE")); assert(parser.parse(shapes[variant]));
                 assert(parser.parse("RETRIGGER 1")); assert(parser.parse("TRIGGER 1"));
             } else {
-                char command[64]; snprintf(command, sizeof(command), "PAD_CONFIG 2 TWO_TONE %u 0", variant);
+                char command[64]; snprintf(command, sizeof(command), "PANEL BUTTON 2 SOUND TWO_TONE %u 0", variant);
                 assert(parser.parse(command)); assert(parser.parse("PAD 2 1"));
             }
             for (int i = 0; i < 20; ++i) {
@@ -1900,7 +1897,7 @@ void testLickshotArticulations() {
     assert(padLayout(parser));
     assert(parser.parse("SET ECHO_LEVEL 0"));
     assert(parser.parse("SET LFO_RATE_HZ 4"));
-    assert(parser.parse("PAD_CONFIG 3 LICKSHOT 1 0"));
+    assert(parser.parse("PANEL BUTTON 3 SOUND LICKSHOT 1 0"));
     auto engine = std::make_unique<AudioEngine>(); engine->begin();
     int16_t block[480];
     for (int i = 0; i < 100; ++i) engine->render(store.snapshot(), block, 480);
@@ -2001,7 +1998,7 @@ void testLiveLickshot() {
     assert(patch.valid && patch.sound == PanelSound::Lickshot && patch.variant == 0 &&
            patch.state.lickshotArticulation == LickshotArticulation::ShotRoll);
     assert(strcmp(parser.padVariantName(3), "SHOT ROLL") == 0);
-    assert(parser.parse("PAD_CONFIG 3 LICKSHOT 0 0") && !parser.parse("PAD_CONFIG 3 LICKSHOT 2 0"));
+    assert(parser.parse("PANEL BUTTON 3 SOUND LICKSHOT 0 0") && !parser.parse("PANEL BUTTON 3 SOUND LICKSHOT 2 0"));
     assert(parser.parse("SET LICKSHOT_MODE HORN") && !liveLickshot(store.snapshot()));
     assert(parser.parse("SET LICKSHOT_MODE SHOT_ROLL") && liveLickshot(store.snapshot()));
 
@@ -2673,11 +2670,11 @@ void testConfigurationA() {
     // and at its factory +2 octaves fully left.
     struct Case { const char *config; PotTarget target; float centre; float left; };
     const Case cases[] = {
-        {"PAD_CONFIG 1 SIREN 0 0", PotTarget::Range, PerformanceConfig::kSirenRangeOctaves, 0.0f},
-        {"PAD_CONFIG 1 TWO_TONE 0 0", PotTarget::Interval, PerformanceConfig::kTwoToneIntervalSemitones, 0.0f},
-        {"PAD_CONFIG 1 LICKSHOT 0 0", PotTarget::Punch, PerformanceConfig::kLickshotHitPunchOctaves, 0.0f},
-        {"PAD_CONFIG 1 SIREN 1 0", PotTarget::Length, PerformanceConfig::kSonarPulseDecayMs, 20.0f},
-        {"PAD_CONFIG 1 PING 0 0", PotTarget::DrumSweep, 0.0f, 2.0f},
+        {"PANEL BUTTON 1 SOUND SIREN 0 0", PotTarget::Range, PerformanceConfig::kSirenRangeOctaves, 0.0f},
+        {"PANEL BUTTON 1 SOUND TWO_TONE 0 0", PotTarget::Interval, PerformanceConfig::kTwoToneIntervalSemitones, 0.0f},
+        {"PANEL BUTTON 1 SOUND LICKSHOT 0 0", PotTarget::Punch, PerformanceConfig::kLickshotHitPunchOctaves, 0.0f},
+        {"PANEL BUTTON 1 SOUND SIREN 1 0", PotTarget::Length, PerformanceConfig::kSonarPulseDecayMs, 20.0f},
+        {"PANEL BUTTON 1 SOUND PING 0 0", PotTarget::DrumSweep, 0.0f, 2.0f},
     };
     ControlStore store; CommandParser parser(store);
     assert(parser.setPhysicalPot(3, 0.5f));
@@ -2837,7 +2834,7 @@ void testRateLever() {
         assert(parser.parse("PAD 1 0"));
         assert(!store.snapshot().modUp);
         // PING has no cadence to scale.
-        assert(parser.parse("PAD_CONFIG 1 PING 0 0"));
+        assert(parser.parse("PANEL BUTTON 1 SOUND PING 0 0"));
         assert(parser.parse("PAD 1 1"));
         assert(parser.parse("ENCODER_ROTATE NEXT"));
         assert(strcmp(parser.overlayValue(), "N/A") == 0 && store.snapshot().rateScale == 1.0f);
@@ -2939,18 +2936,18 @@ void testKnobsPrevail() {
                    state.echoLevel == echo.echoLevel);
             return state;
         };
-        ControlState state = play("PAD_CONFIG 1 PING 0 0");
+        ControlState state = play("PANEL BUTTON 1 SOUND PING 0 0");
         assert(parser.potConfig(2).target == PotTarget::Decay && parser.potConfig(3).target == PotTarget::DrumSweep);
         assert(state.decayMs == 1500.0f && state.syndrumSweepOctaves == 2.0f);
-        state = play("PAD_CONFIG 1 LICKSHOT 0 0");
+        state = play("PANEL BUTTON 1 SOUND LICKSHOT 0 0");
         assert(state.classicModulation == ClassicModulation::Fast && state.lfoRateHz == 6.50f);
         assert(state.lickshotPunchOctaves == 0.0f);
-        state = play("PAD_CONFIG 1 SIREN 0 0");
+        state = play("PANEL BUTTON 1 SOUND SIREN 0 0");
         assert(state.classicModulation == ClassicModulation::Manual && state.sirenRangeOctaves == 0.0f);
         assert(lastHit(state).sirenRangeOctaves == 0.0f);
         // Two patches of the same voice: each keeps what no knob governs.
         assert(parser.parse("SET DECAY_MS 100")); assert(parser.parse("PANEL SAVE 1"));
-        assert(parser.parse("PAD_CONFIG 2 SIREN 0 0"));
+        assert(parser.parse("PANEL BUTTON 2 SOUND SIREN 0 0"));
         assert(parser.parse("PAD 2 1")); assert(parser.parse("PAD 2 0"));
         assert(parser.parse("SET DECAY_MS 300")); assert(parser.parse("PANEL SAVE 2"));
         assert(parser.setPhysicalPot(3, 1.0f));
@@ -2976,6 +2973,198 @@ void testKnobsPrevail() {
                      0.25f * PerformanceConfig::kSirenRangeMaxOctaves) < 1e-5f);
         assert(lastHit(reboot.snapshot()).decayMs == 100.0f);
     }
+}
+
+void testPotConfigAppliesAtOnce() {
+    // #79: a pot given another configuration plays its position in it at once,
+    // as after a power cycle, without waiting for the knob to move.
+    ControlStore store; CommandParser parser(store);
+    auto click = [&]() { assert(parser.parse("ENCODER_SWITCH 1")); assert(parser.parse("ENCODER_SWITCH 0")); };
+    auto go = [&](const char *key) {
+        unsigned steps = 0;
+        while (strcmp(parser.menuItemKey(parser.menuIndex()), key) != 0) {
+            assert(++steps <= parser.menuItemCount()); assert(parser.parse("ENCODER_ROTATE NEXT"));
+        }
+        click();
+    };
+    // Before the first reading there is no position to apply.
+    assert(parser.parse("PANEL POT 6 RANGE 0 0.9"));
+    assert(store.snapshot().echoLevel == 0.45f);
+    assert(parser.setPhysicalPot(1, 0.5f)); assert(parser.setPhysicalPot(4, 1.0f));
+    assert(parser.setPhysicalPot(5, 0.0f)); assert(parser.setPhysicalPot(6, 1.0f));
+
+    // Over USB, one command at a time and in a transaction.
+    assert(parser.parse("PANEL POT 1 ZONES 330 714 1000"));
+    assert(store.snapshot().tuneHz == 714.0f);
+    assert(parser.parse("PANEL POT 6 RANGE 0 0.5"));
+    assert(store.snapshot().echoLevel == 0.5f);
+    assert(parser.parse("PANEL BEGIN")); assert(parser.parse("PANEL POT 6 RANGE 0 0.25"));
+    assert(store.snapshot().echoLevel == 0.5f);
+    assert(parser.parse("PANEL COMMIT"));
+    assert(store.snapshot().echoLevel == 0.25f);
+    assert(parser.parse("PANEL POT 1 MODE CONTINUOUS"));
+    assert(fabsf(store.snapshot().tuneHz - 80.0f * sqrtf(20.0f)) < 0.01f);
+    assert(parser.parse("PANEL POT 6 TARGET LFO_DEPTH"));
+    assert(store.snapshot().lfoDepthOctaves == 2.0f);
+
+    // From the menu: values while they are edited...
+    assert(parser.parse("PANEL RESET_DEFAULTS"));
+    click(); go("SETUP"); go("POT_1"); click();
+    go("MID"); assert(parser.parse("ENCODER_ROTATE NEXT"));
+    assert(store.snapshot().tuneHz > 680.0f &&
+           store.snapshot().tuneHz == parser.panelSettings().pots[0].zones[1]);
+    click(); go("BACK");
+    go("POT_6"); click(); go("MAX"); assert(parser.parse("ENCODER_ROTATE PREV"));
+    assert(fabsf(store.snapshot().echoLevel - 0.99f) < 1e-6f);
+    click(); go("BACK");
+    // ...a function once confirmed, with the push or BACK, not while scrolling.
+    go("POT_4"); assert(parser.parse("ENCODER_ROTATE NEXT"));
+    assert(parser.panelSettings().pots[3].target == PotTarget::EchoFeedback);
+    assert(store.snapshot().feedback == 0.0f);
+    click();
+    assert(store.snapshot().feedback == 1.05f);
+    go("BACK"); go("POT_4"); assert(parser.parse("ENCODER_ROTATE NEXT"));
+    assert(store.snapshot().echoFilterPosition == 0.0f);
+    assert(parser.parse("PAD 4 1")); assert(parser.parse("PAD 4 0"));
+    assert(store.snapshot().echoFilterPosition == 1.0f);
+}
+
+void testResetRestoresFactorySound() {
+    // #80: after RIPRISTINA the siren plays as after a power cycle with the
+    // factory settings and the knobs where they are.
+    ControlStore store; CommandParser parser(store);
+    ControlStore freshStore; CommandParser fresh(freshStore);
+    const float knobs[] = {0.9f, 0.1f, 0.2f, 0.3f, 0.4f, 0.6f};
+    for (unsigned pot = 1; pot <= 6; ++pot) {
+        assert(parser.setPhysicalPot(pot, knobs[pot - 1]));
+        assert(fresh.setPhysicalPot(pot, knobs[pot - 1]));
+    }
+    for (const char *command : {"SET MASTER 0.3", "PAD 3 1", "PAD 3 0", "ENCODER_ROTATE NEXT",
+             "SET MODE GUNSHOT", "SET TUNE_HZ 500", "SET LFO_SHAPE SQUARE", "SET LFO_DEPTH_OCT 2",
+             "SET DECAY_MS 900", "SET SWEEP 0.8", "SET SWEEP_MS 90", "SET SYNDRUM_WAVE SQUARE",
+             "SET LICKSHOT_MODE HORN", "SET LICKSHOT_LENGTH_MS 30", "SET LICKSHOT_PITCH_MS 20",
+             "SET DRY_TONE_HZ 500", "SET FILTER_CONTOUR_OCT 2", "SET FILTER_CONTOUR_MS 50",
+             "SET DELAY_MS 70", "SET FEEDBACK 0.1", "SET ECHO_LEVEL 0.9", "SET ECHO_COLOR 1",
+             "SET ECHO_FILTER 0.5", "MODULATION 0", "RETRIGGER 1", "ECHO_LOOP 1",
+             "TEMPO BPM 140", "TEMPO ECHO SYNC", "TEMPO LFO SYNC", "PANEL POT 4 TARGET NONE",
+             "PANEL BUTTON 1 ACTION TRIGGER", "PANEL RESET_DEFAULTS"})
+        assert(parser.parse(command));
+    const ControlState state = store.snapshot(), expected = freshStore.snapshot();
+    SoundPatch sound, expectedSound;
+    sound.state = state; expectedSound.state = expected;
+    for (unsigned i = 0; i < kSoundPatchValueCount; ++i)
+        assert(soundPatchValue(sound, i) == soundPatchValue(expectedSound, i));
+    assert(state.classicPitch == expected.classicPitch &&
+           state.classicModulation == expected.classicModulation &&
+           state.pitchPosition == expected.pitchPosition &&
+           state.ratePosition == expected.ratePosition &&
+           state.pitchZonesActive && state.rateZonesActive);
+    assert(state.delayMs == expected.delayMs && state.feedback == expected.feedback &&
+           state.echoLevel == expected.echoLevel && state.echoColor == expected.echoColor &&
+           state.highPassHz == expected.highPassHz && state.lowPassHz == expected.lowPassHz &&
+           state.echoFilterPosition == 0.0f && state.echoFilterFlat && !state.echoLoop);
+    assert(!state.tempo.known && !state.tempo.echoSync && !state.tempo.lfoSync &&
+           state.tempo.bpm == expected.tempo.bpm);
+    assert(strcmp(parser.voiceName(), fresh.voiceName()) == 0);
+    assert(parser.selectedPad() == 1 && parser.currentPad() == 1);
+    // The Master is a knob too, and the audio engine goes on counting.
+    assert(state.masterVolume == 0.3f && state.activationSequence == 1);
+
+    // A key held through the reset keeps playing.
+    assert(parser.parse("PAD 1 1")); assert(parser.parse("PANEL RESET_DEFAULTS"));
+    assert(store.snapshot().trigger);
+    assert(parser.parse("PAD 1 0"));
+    assert(!store.snapshot().trigger);
+}
+
+void testParameterLimitsAgree() {
+    // #82: the limits of the pots, of the menu and of SET must stay inside
+    // those of the memories, or SALVA fails without a word.
+    ControlStore store; CommandParser parser(store);
+    auto click = [&]() { assert(parser.parse("ENCODER_SWITCH 1")); assert(parser.parse("ENCODER_SWITCH 0")); };
+    auto save = [&]() { assert(parser.parse("PANEL SAVE 1")); };
+
+    for (unsigned i = 1; i < static_cast<unsigned>(PotTarget::Count); ++i) {
+        const PotTarget target = static_cast<PotTarget>(i);
+        PanelSettings settings = factoryPanelSettings();
+        settings.pots[0] = continuousPot(target);
+        settings.pots[0].minimum = targetDescriptor(target)->absoluteMin;
+        settings.pots[0].maximum = targetDescriptor(target)->absoluteMax;
+        assert(parser.applyPanelSettings(settings));
+        assert(parser.setPhysicalPot(1, 0.0f)); save();
+        assert(parser.setPhysicalPot(1, 1.0f)); save();
+    }
+
+    // SET clamps or rejects: whatever it accepts can be saved.
+    assert(parser.parse("PANEL RESET_DEFAULTS"));
+    for (const char *name : {"TUNE_HZ", "LFO_RATE_HZ", "LFO_DEPTH_OCT", "DECAY_MS", "SWEEP",
+             "SWEEP_MS", "SYNDRUM_SWEEP", "LICKSHOT_LENGTH_MS", "LICKSHOT_PUNCH_OCT",
+             "LICKSHOT_PITCH_MS", "DRY_TONE_HZ", "FILTER_CONTOUR_OCT", "FILTER_CONTOUR_MS"}) {
+        unsigned accepted = 0;
+        for (float value = 0.001f; value < 1e6f; value *= 1.05f)
+            for (float sign : {-1.0f, 1.0f}) {
+                char command[64];
+                snprintf(command, sizeof(command), "SET %s %f", name, sign * value);
+                accepted += parser.parse(command); save();
+            }
+        assert(accepted > 0);
+    }
+
+    // The echo is not in the memories: there the menu, SET and the pots agree.
+    static const struct { const char *key, *set; PotTarget target; float ControlState::*value; }
+        echoes[] = {{"LEVEL", "ECHO_LEVEL", PotTarget::EchoLevel, &ControlState::echoLevel},
+                    {"TIME", "DELAY_MS", PotTarget::EchoTime, &ControlState::delayMs},
+                    {"FEEDBACK", "FEEDBACK", PotTarget::EchoFeedback, &ControlState::feedback}};
+    unsigned rows = 0, echoRows = 0;
+    // Turns a row being edited until its value stops changing.
+    auto end = [&](unsigned row, bool up) {
+        std::string value;
+        unsigned steps = 0;
+        do {
+            assert(++steps < 5000);
+            value = parser.menuItemValue(row);
+            assert(parser.parse(up ? "ENCODER_ROTATE NEXT" : "ENCODER_ROTATE PREV"));
+        } while (value != parser.menuItemValue(row));
+        save();
+        for (const auto &echo : echoes) {
+            if (strcmp(parser.menuItemKey(row), echo.key) != 0) continue;
+            const TargetDescriptor &descriptor = *targetDescriptor(echo.target);
+            const float limit = up ? descriptor.absoluteMax : descriptor.absoluteMin;
+            assert(store.snapshot().*echo.value == limit);
+            char command[64];
+            snprintf(command, sizeof(command), "SET %s %s", echo.set, up ? "1e9" : "-1e9");
+            assert(parser.parse(command));
+            assert(store.snapshot().*echo.value == limit);
+            ++echoRows;
+        }
+        ++rows;
+    };
+    for (const char *sound : {"SIREN 0", "SIREN 1", "TWO_TONE 0", "LICKSHOT 0", "LICKSHOT 1",
+                              "PING 0", "PING 1", "GUNSHOT 0", "TEST_TONE 0"}) {
+        assert(parser.parse("PANEL RESET_DEFAULTS"));
+        assert(parser.parse("PANEL POT 2 MODE CONTINUOUS"));  // The menu shows RATE in Hz.
+        char command[64]; snprintf(command, sizeof(command), "PANEL BUTTON 1 SOUND %s 0", sound);
+        assert(parser.parse(command));
+        assert(parser.parse("SET LFO_SHAPE TRIANGLE"));  // The menu shows DEPTH.
+        click();
+        for (const char *page : {"SOUND", "MOD", "ECHO"}) {
+            while (strcmp(parser.menuItemKey(parser.menuIndex()), page) != 0)
+                assert(parser.parse("ENCODER_ROTATE NEXT"));
+            click();
+            for (unsigned row = 0; row < parser.menuItemCount(); ++row) {
+                bool numeric = true;
+                for (const char *key : {"PAD", "SOUND", "SAVE", "RECALL", "SHAPE", "MODULATION",
+                                        "RETRIGGER", "LOOP", "BACK"})
+                    numeric &= strcmp(parser.menuItemKey(row), key) != 0;
+                if (numeric) { click(); end(row, true); end(row, false); click(); }
+                if (row + 1 < parser.menuItemCount()) assert(parser.parse("ENCODER_ROTATE NEXT"));
+            }
+            click();  // BACK, always the last row.
+        }
+        assert(parser.parse("ENCODER_ROTATE PREV")); click();
+        assert(strcmp(parser.displayModeName(), "HOME") == 0);
+    }
+    assert(rows > 100 && echoRows == 9 * 3 * 2);
 }
 
 void testPanelSettingsSaver() {
@@ -3034,30 +3223,86 @@ void testPanelSettingsSaver() {
 
 void testPanelAdc() {
     // The ADC path shared by PanelInputs and the app: a reading counts once it
-    // moved 8 mV, and maps over the nominal maximum of its divider.
+    // moved 8 mV, and maps over the travel that every PCB covers.
     ControlStore store; CommandParser parser(store);
+    auto position = [](unsigned channel, int millivolts) {
+        return (millivolts - PanelAdc::kMinimumMv) /
+               (PanelAdc::maximumMv(channel) - PanelAdc::kMinimumMv);
+    };
     int master = -1;
     PanelAdc::report(parser, PanelAdc::kMasterChannel, 1122, master);
-    assert(master == 1122 && fabsf(store.snapshot().masterVolume - 1122 / 2244.9f) < 1e-6f);
+    assert(master == 1122 && fabsf(store.snapshot().masterVolume - position(6, 1122)) < 1e-6f);
     PanelAdc::report(parser, PanelAdc::kMasterChannel, 1129, master);
     assert(master == 1122);
     PanelAdc::report(parser, PanelAdc::kMasterChannel, 1130, master);
-    assert(master == 1130 && fabsf(store.snapshot().masterVolume - 1130 / 2244.9f) < 1e-6f);
+    assert(master == 1130 && fabsf(store.snapshot().masterVolume - position(6, 1130)) < 1e-6f);
     PanelAdc::report(parser, PanelAdc::kMasterChannel, 3000, master);
     assert(store.snapshot().masterVolume == 1.0f);
     int echoLevel = -1;  // POT6 of the factory layout, linear 0..1
     PanelAdc::report(parser, 5, 1336, echoLevel);
-    assert(fabsf(store.snapshot().echoLevel - 1336 / 2672.1f) < 1e-6f);
+    assert(fabsf(store.snapshot().echoLevel - position(5, 1336)) < 1e-6f);
+
+    // #81: on any PCB both stops reach the ends, however slowly the knob gets
+    // there. Every part at both limits of its datasheet: 3.3 V and 4.7k 1 %,
+    // pot 20 % with 1 % left at the stops, ADC 50 mV.
+    for (unsigned corner = 0; corner < 16; ++corner) {
+        auto limit = [&](unsigned bit, float spread) { return corner >> bit & 1 ? 1 + spread : 1 - spread; };
+        const float adc = 50.0f * limit(3, 1.0f) - 50.0f;
+        for (unsigned channel : {5u, PanelAdc::kMasterChannel}) {
+            const float pot = (channel == 5 ? 20000.0f : 10000.0f) * limit(0, 0.2f);
+            const float full = 3300.0f * limit(1, 0.01f) * pot / (pot + 4700.0f * limit(2, 0.01f));
+            const int left = static_cast<int>(lroundf(fmaxf(0.0f, full * 0.01f + adc)));
+            const int right = static_cast<int>(lroundf(full * 0.99f + adc));
+            auto value = [&]() { return channel == 5 ? store.snapshot().echoLevel
+                                                     : store.snapshot().masterVolume; };
+            int last = -1;
+            for (int millivolts = (left + right) / 2; millivolts <= right; ++millivolts)
+                PanelAdc::report(parser, channel, millivolts, last);
+            assert(value() == 1.0f);
+            for (int millivolts = right; millivolts >= left; --millivolts)
+                PanelAdc::report(parser, channel, millivolts, last);
+            assert(value() == 0.0f);
+        }
+    }
+}
+
+void testPotFill() {
+    // #76: the part of the banner a moving pot fills.
+    ControlStore store; CommandParser parser(store);
+    auto fill = [&](unsigned pot, float knob, float expectedFrom, float expectedTo) {
+        float from, to;
+        assert(parser.setPhysicalPot(pot, knob) && parser.potFill(pot, from, to));
+        assert(fabsf(from - expectedFrom) < 1e-4f && fabsf(to - expectedTo) < 1e-4f);
+    };
+    // Continuous: the travel of the knob, whatever the curve of its value.
+    for (float knob : {0.0f, 0.5f, 0.74f, 1.0f}) fill(5, knob, 0.0f, knob);
+    // Zones and divisions: whole steps, full on the last one.
+    fill(1, 0.1f, 0.0f, 1.0f / 3); fill(1, 0.9f, 0.0f, 1.0f);
+    fill(2, 0.1f, 0.0f, 0.25f); fill(2, 0.4f, 0.0f, 0.5f); fill(2, 0.95f, 0.0f, 1.0f);
+    assert(parser.parse("TEMPO ECHO SYNC"));
+    fill(4, 0.1f, 0.0f, 0.25f); fill(4, 0.95f, 0.0f, 1.0f);
+    // Bipolar: from the centre outwards.
+    assert(parser.parse("PANEL POT 6 TARGET ECHO_FILTER"));
+    fill(6, 0.2f, 0.2f, 0.5f); fill(6, 0.5f, 0.5f, 0.5f); fill(6, 1.0f, 0.5f, 1.0f);
+    // Sonar has no MANUAL: a Rate left there stays inside the banner.
+    assert(parser.parse("SET MODE SONAR"));
+    float from, to;
+    assert(parser.potFill(2, from, to) && to == 1.0f);
+    assert(parser.parse("PANEL POT 6 TARGET NONE") && !parser.potFill(6, from, to));
 }
 
 int main() {
     testPanelSettingsSaver();
     testPanelAdc();
+    testPotFill();
     testConfigurationA();
     testCharacterDsp();
     testEncoderEchoFilter();
     testRateLever();
     testKnobsPrevail();
+    testPotConfigAppliesAtOnce();
+    testResetRestoresFactorySound();
+    testParameterLimitsAgree();
     testTapTempo();
     testTempoControls();
     testTempoAudioContinuity();

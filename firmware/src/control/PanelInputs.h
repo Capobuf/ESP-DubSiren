@@ -12,16 +12,22 @@ constexpr unsigned kMasterChannel = 6;
 // Measured on the first assembled PCB with the knobs still: single reads
 // swing up to 27 mV peak-to-peak, the mean of 16 stays within 5 mV.
 constexpr int kThresholdMv = 8;
-// Nominal divider maxima: 3.3 V * Rpot / (Rpot + 4.7k).
+// The travel that every PCB covers from stop to stop, each part at the worst of
+// its tolerance (datasheets): pot +/-20 % with 1 % left at the stops, 4.7k and
+// 3.3 V +/-1 %, calibrated ADC +/-50 mV, then the threshold above. A nominal
+// pot reaches the ends about 10 degrees before the left stop and 27 before the
+// right one (36 the Master).
+constexpr float kMinimumMv = 86.0f;
 inline float maximumMv(unsigned channel) {
-    return channel == kMasterChannel ? 2244.9f : 2672.1f;
+    return channel == kMasterChannel ? 1971.0f : 2436.0f;
 }
 // Passes a reading on to the controller once it has moved the threshold away
 // from `last`, the reading passed on before (negative: none yet).
 inline void report(CommandParser &parser, unsigned channel, int millivolts, int &last) {
     if (last >= 0 && abs(millivolts - last) < kThresholdMv) return;
     last = millivolts;
-    const float position = fminf(1.0f, fmaxf(0.0f, millivolts / maximumMv(channel)));
+    const float position = fminf(1.0f, fmaxf(0.0f,
+        (millivolts - kMinimumMv) / (maximumMv(channel) - kMinimumMv)));
     if (channel == kMasterChannel) parser.setPhysicalMaster(position);
     else parser.setPhysicalPot(channel + 1, position);
 }

@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.22.1)
 
 # siren_core: the shared firmware sources (compiled unmodified), the host stubs
-# and the C surface in siren_core.h, plus the platform audio output. Added
-# with add_subdirectory() by the Flutter Windows and Android builds.
+# and the C surface in siren_core.h, plus the AAudio output. Built by Gradle
+# for the Flutter Android app.
 
 get_filename_component(REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 set(FIRMWARE "${REPO_ROOT}/firmware")
@@ -27,29 +27,15 @@ if(NOT adafruit_gfx_POPULATED)
     FetchContent_Populate(adafruit_gfx)
 endif()
 
-# siren_core.dll / libsiren_core.so, loaded by lib/siren_native.dart (dart:ffi).
+# libsiren_core.so, loaded by lib/siren_native.dart (dart:ffi).
 add_library(siren_core SHARED
     siren_core.cpp
+    audio_aaudio.cpp
     stubs/PanelLcd.cpp
     "${adafruit_gfx_SOURCE_DIR}/Adafruit_GFX.cpp"
     ${FIRMWARE_SOURCES}
 )
-if(ANDROID)
-    target_sources(siren_core PRIVATE audio_aaudio.cpp)
-    target_link_libraries(siren_core PUBLIC aaudio log)
-elseif(WIN32)
-    # miniaudio single header; public domain or MIT No Attribution.
-    FetchContent_Declare(miniaudio
-        URL https://github.com/mackron/miniaudio/archive/refs/tags/0.11.26.tar.gz
-        URL_HASH SHA256=838ba55a21c9142adf7b76bdc4351e5cd8b7ae128f46b25ec25f94ae9969c600
-    )
-    FetchContent_GetProperties(miniaudio)
-    if(NOT miniaudio_POPULATED)
-        FetchContent_Populate(miniaudio)
-    endif()
-    target_sources(siren_core PRIVATE audio_miniaudio.cpp)
-    target_include_directories(siren_core PRIVATE "${miniaudio_SOURCE_DIR}")
-endif()
+target_link_libraries(siren_core PUBLIC aaudio log)
 
 # siren_core.h is the public surface; stubs/ first: Arduino.h, Print.h and the
 # BusIO headers replace the ESP32 SDK; the GFX folder also provides Fonts/.
@@ -64,11 +50,5 @@ target_include_directories(siren_core PRIVATE
 target_compile_features(siren_core PRIVATE cxx_std_17)
 # Arduino 1.x API level: Adafruit_GFX.h tests it before including Arduino.h.
 target_compile_definitions(siren_core PRIVATE ARDUINO=10819)
-# Plain IEEE float like the firmware build: no fast-math reassociation
-# (MSVC: /fp:precise is the default, /O2 comes with the Release config).
-if(MSVC)
-    # The firmware and GFX use the C library as on the ESP32 (sscanf, strcpy).
-    target_compile_definitions(siren_core PRIVATE _CRT_SECURE_NO_WARNINGS)
-else()
-    target_compile_options(siren_core PRIVATE -O2)
-endif()
+# Plain IEEE float like the firmware build: no fast-math reassociation.
+target_compile_options(siren_core PRIVATE -O2)
